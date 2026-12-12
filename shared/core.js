@@ -1,14 +1,16 @@
 /**
  * 烤全羊资源站 · 后端逻辑（Cloudflare Worker 与 Vercel Edge 共用一份）
  *
- * 环境变量：
- *   GH_TOKEN        GitHub 细粒度 token，权限只需要本仓库 Contents: Read and write
- *   GH_REPO         thy2014/RoastWholeLamb-ResourceWebsite
- *   GH_BRANCH       main
- *   AUTH_SECRET     32 位以上随机字符串，用来签发登录凭证
- *   ALLOWED_ORIGIN  可选，默认 *，可填 https://xn--15q708eq7j.xn--0iv.gay
- *   MAX_FILE_MB     可选，单文件上限，默认 20
- *   ADMIN_USERS     可选，逗号分隔的站长用户名，可删除任何人的资源
+ * 必填的环境变量只有一个：
+ *   GH_TOKEN    GitHub 细粒度 token，权限只需要本仓库 Contents: Read and write
+ *
+ * 可选的：
+ *   GH_REPO         默认 thy2014/RoastWholeLamb-ResourceWebsite
+ *   GH_BRANCH       默认 main
+ *   AUTH_SECRET     登录凭证签名密钥，不填就用 GH_TOKEN 派生
+ *   ALLOWED_ORIGIN  默认 *，建议填 https://xn--15q708eq7j.xn--0iv.gay
+ *   MAX_FILE_MB     单文件上限，默认 20
+ *   ADMIN_USERS     逗号分隔的站长用户名，可删任何人的资源
  */
 
 const GH_API = "https://api.github.com";
@@ -18,6 +20,7 @@ const PBKDF2_ITER = 15000;
 const INDEX_PATH = "data/index.json";
 const ACCOUNTS_PATH = "data/accounts.json";
 const FILES_DIR = "files";
+const DEFAULT_REPO = "thy2014/RoastWholeLamb-ResourceWebsite";
 
 /* ---------------- 响应与 CORS ---------------- */
 
@@ -96,10 +99,6 @@ function sameString(a, b) {
   return diff === 0;
 }
 
-async function sha256Hex(text) {
-  return toHex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
-}
-
 async function hashPassword(password, salt) {
   const key = await crypto.subtle.importKey(
     "raw",
@@ -134,7 +133,7 @@ async function makeToken(env, username) {
   const payload = b64urlEncode(
     new TextEncoder().encode(JSON.stringify({ u: username, exp: Date.now() + TOKEN_TTL })),
   );
-  const sig = await hmacSign(env.AUTH_SECRET || "dev-secret-change-me", payload);
+  const sig = await hmacSign(secretOf(env), payload);
   return payload + "." + sig;
 }
 
@@ -142,7 +141,7 @@ async function verifyToken(env, token) {
   if (!token || token.indexOf(".") < 0) return null;
   const parts = token.split(".");
   if (parts.length !== 2) return null;
-  const expect = await hmacSign(env.AUTH_SECRET || "dev-secret-change-me", parts[0]);
+  const expect = await hmacSign(secretOf(env), parts[0]);
   if (!sameString(parts[1], expect)) return null;
   try {
     const data = JSON.parse(new TextDecoder().decode(b64urlDecode(parts[0])));
@@ -163,17 +162,26 @@ function isAdmin(env, username) {
 
 /* ---------------- GitHub 读写 ---------------- */
 
+function ghToken(env) {
+  return String(env.GH_TOKEN || "").trim();
+}
+
+function repoOf(env) {
+  return String(env.GH_REPO || DEFAULT_REPO).trim();
+}
+
+/** 登录凭证的签名密钥：没配 AUTH_SECRET 就用 token 派生，效果一样，少填一个变量 */
+function secretOf(env) {
+  return String(env.AUTH_SECRET || "lamb|" + ghToken(env) + "|" + repoOf(env));
+}
+
 function ghHeaders(env) {
   return {
-    Authorization: "Bearer " + env.GH_TOKEN,
+    Authorization: "Bearer " + ghToken(env),
     Accept: "application/vnd.github+json",
     "User-Agent": "roast-lamb-resource-site",
     "X-GitHub-Api-Version": "2022-11-28",
   };
-}
-
-function repoOf(env) {
-  return String(env.GH_REPO || "").trim();
 }
 
 function branchOf(env) {
@@ -473,9 +481,9 @@ export async function route(request, env) {
   }
 
   if (path === "/api/health") {
-    const ready = Boolean(env.GH_TOKEN && env.GH_REPO);
+    const ready = Boolean(ghToken(env));
     return json(
-      { ok: ready, repo: env.GH_REPO || null, maxMB: Math.round(maxBytes(env) / 1024 / 1024) },
+      { ok: ready, repo: repoOf(env), maxMB: Math.round(maxBytes(env) / 1024 / 1024) },
       200,
       env,
     );
