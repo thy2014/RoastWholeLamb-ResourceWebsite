@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>烤全羊资源站</title>
+<meta name="description" content="烤全羊资源站 · 传上来就存在云端，换台电脑也能下" />
+<meta name="theme-color" content="#14100d" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔥</text></svg>" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="./">
+      <span class="brand-mark">🔥</span>
+      <span class="brand-text">
+        <strong>烤全羊资源站</strong>
+        <em>资源放这儿，谁都能下</em>
+      </span>
+    </a>
+
+    <div class="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="searchInput" type="search" placeholder="搜资源名、上传者…（按 / 聚焦）" autocomplete="off" />
+    </div>
+
+    <div class="topbar-actions">
+      <button id="uploadBtn" class="btn btn-primary">上传资源</button>
+      <div id="authArea" class="auth-area"></div>
+    </div>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="hero-inner">
+    <h1>文件存在云端，换台电脑照样能下</h1>
+    <p>登录之后就能传，传完谁都能下。文件不在浏览器缓存里，清缓存、换设备、去机房都不会丢。</p>
+    <div class="hero-stats" id="heroStats"></div>
+  </div>
+</section>
+
+<main class="main">
+  <div id="banner" class="banner" hidden></div>
+
+  <div class="toolbar">
+    <div class="chips" id="chips"></div>
+    <div class="toolbar-right">
+      <select id="sortSelect" class="select">
+        <option value="new">最新上传</option>
+        <option value="size">体积最大</option>
+        <option value="name">名称排序</option>
+      </select>
+      <button id="refreshBtn" class="btn btn-ghost" title="重新拉一遍列表">刷新</button>
+    </div>
+  </div>
+
+  <section id="uploadPanel" class="upload-panel" hidden>
+    <div id="dropZone" class="drop-zone">
+      <div class="drop-icon">📦</div>
+      <p class="drop-title">把文件拖进来，或者点这里选</p>
+      <p class="drop-hint">单个文件最大 20 MB · 支持多选 · 传上去别人就能下</p>
+      <input id="fileInput" type="file" multiple hidden />
+    </div>
+    <div id="uploadQueue" class="upload-queue"></div>
+  </section>
+
+  <section id="fileGrid" class="file-grid" aria-live="polite"></section>
+
+  <div id="emptyState" class="empty" hidden>
+    <div class="empty-icon">🍖</div>
+    <p class="empty-title">这里还空着</p>
+    <p class="empty-hint">登录之后点右上角「上传资源」，第一个放上来吧</p>
+  </div>
+
+  <div id="loadingState" class="empty">
+    <div class="spinner"></div>
+    <p class="empty-hint">正在加载资源列表…</p>
+  </div>
+</main>
+
+<footer class="footer">
+  <span>烤全羊资源站</span>
+  <span class="dot">·</span>
+  <a href="https://github.com/thy2014/RoastWholeLamb-ResourceWebsite" target="_blank" rel="noopener">源码仓库</a>
+  <span class="dot">·</span>
+  <span id="backendState" class="muted">后端检测中…</span>
+</footer>
+
+<div id="authModal" class="modal" hidden>
+  <div class="modal-backdrop" data-close="1"></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <button class="modal-close" data-close="1" aria-label="关闭">×</button>
+    <h2 id="authTitle">登录</h2>
+    <p class="modal-sub" id="authSub">用户名和密码就行，没账号先注册一个</p>
+    <form id="authForm" autocomplete="on">
+      <label class="field">
+        <span>用户名</span>
+        <input id="usernameInput" name="username" type="text" required minlength="2" maxlength="20" placeholder="2-20 个字符，中文也行" autocomplete="username" />
+      </label>
+      <label class="field">
+        <span>密码</span>
+        <input id="passwordInput" name="password" type="password" required minlength="4" maxlength="64" placeholder="至少 4 位" autocomplete="current-password" />
+      </label>
+      <p class="form-error" id="authError" hidden></p>
+      <button type="submit" class="btn btn-primary btn-block" id="authSubmit">登录</button>
+    </form>
+    <p class="modal-switch">
+      <span id="switchText">还没有账号？</span>
+      <button type="button" id="switchMode" class="link-btn">注册一个</button>
+    </p>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
