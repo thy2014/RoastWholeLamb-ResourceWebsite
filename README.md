@@ -1,118 +1,102 @@
 # 烤全羊资源站
 
-域名：<https://xn--15q708eq7j.xn--0iv.gay>（烤全羊.是.gay）
+在线地址：https://xn--15q708eq7j.xn--0iv.gay （烤全羊.是.gay）
 
-能上传、能下载的资源站。文件存在仓库里，不在浏览器缓存里，换台电脑、清个缓存都还在。
+一个能上传、能下载的资源站。文件不在浏览器里，而是存在这个仓库的 `files/` 目录下，提交记录就是完整的版本历史，换任何一台电脑登录后都能下载。
 
-## 链路
+- 密码不是明文，服务端用 PBKDF2-SHA256 加盐哈希后才写入 `data/accounts.json`
+- 注册不需要邮箱，起个用户名 + 密码就行
+- 登录凭证是服务端签名的，30 天有效，存在浏览器 localStorage 里，不会保存明文密码
+- 单文件上限默认 20 MB
+- **能用的前提：先把后端部署起来（第三步）**，GitHub Pages 只能读不能写
 
-```
-浏览器
-  ├─ 页面 / 列表 / 下载  ← GitHub Pages（静态托管，就是你绑的域名）
-  └─ 注册 / 登录 / 上传 / 删除 ← 一个很小的后端，拿着 token 帮你写仓库
-```
+## 一、现在是什么状态
 
-- **下载**：谁都能下，不用登录。
-- **注册 / 登录**：只要用户名 + 密码，不要邮箱、不要验证码。
-- **上传 / 删除**：登录后才能做，只能删自己传的（站长可删任何人的）。
+| 部分 | 位置 | 状态 |
+| --- | --- | --- |
+| 前端页面 | `index.html` `styles.css` `app.js` `config.js` | 已上线，能访问能下载 |
+| 后端逻辑 | `shared/core.js`（一份代码，两种跑法） | 已写好，**还没部署** |
+| 存储 | `files/`（文件）+ `data/index.json`（清单）+ `data/accounts.json`（用户） | 就绪 |
 
-为什么写操作要后端：GitHub Pages 是只读的。前端直接带 token 写仓库，按 F12 就能看见 key，别人能把你仓库清空。所以 token 只放在后端的环境变量里。
+后端没部署时，页面顶部会有一条提示，浏览和下载照常，但注册和上传会提示「上传接口还没接上」。
 
-**上传接口需要你部署一次**（免费，5 分钟）。没部署之前网站能正常打开、能浏览下载，只是传不了东西，页面上会有提示条。
+## 二、为什么需要一个后端
 
-## 一、页面先上线
+GitHub Pages 是纯静态托管，只能读，不能写仓库。
 
-1. 打开 <https://github.com/thy2014/RoastWholeLamb-ResourceWebsite/settings/pages>
-2. **Source** 选 `Deploy from a branch`
-3. **Branch** 选 `main`，目录选 `/ (root)`，保存
-4. 等 1-2 分钟。`CNAME` 已写好，Custom domain 应是 `xn--15q708eq7j.xn--0iv.gay`；HTTPS 证书自动签，刚推完可能要等十几分钟。
+所以不能把 token 放进前端 JS 里——任何人 F12 就能拿到，然后清空你的仓库。正确做法是让一个很小的服务替你持有 token：前端只跟它对 HTTP，它再拿 token 去读写仓库。这就是 `shared/core.js`，整份代码不依赖任何框架和 npm 包。
 
-## 二、部署后端（二选一）
+## 三、部署后端（大约 5 分钟，选一条路）
 
-### 方案 A：Cloudflare Worker（推荐，能传大文件）
+### 路线 A：Cloudflare Worker（推荐，国内访问也稳）
 
-1. <https://dash.cloudflare.com> → **Workers & Pages** → **Create** → **Worker**
-2. 起名例如 `roast-lamb-api`，创建后点 **Edit code**
-3. 把仓库里 **`shared/core.js` 整个文件**全选粘进去（它本身就是完整的 Worker，没依赖），点 **Deploy**
-4. 到 Worker → **Settings** → **Variables and Secrets**，加：
+1. 建 token：GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new token。
+   - Repository access 选 **Only select repositories**，只勾 `RoastWholeLamb-ResourceWebsite`
+   - Permissions → Repository permissions → **Contents: Read and write**
+   - 生成后复制那串 `github_pat_...`，只显示一次，先存好
+2. 建 Worker：<https://dash.cloudflare.com> → Workers & Pages → Create → Worker → 随便起个名（比如 `lamb-api`）→ Deploy。
+3. 编辑代码：点 Edit code，把整个编辑器内容删掉，把仓库里的 `shared/core.js` **全文**粘进去，Deploy。
+   （这个文件末尾已经有 `export default { fetch }`，粘进去就是完整的 Worker，不用改任何东西。）
+4. 加变量：Worker → Settings → Variables and Secrets → Add：
+   - Name `GH_TOKEN`，值是你第 1 步的 token，类型选 **Secret**（加密）
+   - 保存后重新 Deploy 一次，让变量生效
+5. 自检：浏览器打开 `https://<你的-worker>.workers.dev/api/health`，应该看到 `{"ok":true,"repo":"thy2014/RoastWholeLamb-ResourceWebsite","maxMB":20}`。
+   `ok` 是 `false` 就说明 token 没配对，或者变量没生效。
+6. 把 Worker 地址填进 `config.js` 的 `apiBase`（例如 `https://lamb-api.你的子域.workers.dev`，**结尾不要带斜杠**），提交。
+7. 等半分钟，打开站点，顶部的提示条应该消失，右上角能注册、能上传。
 
-   | 名称 | 值 | 类型 |
-   |---|---|---|
-   | `GH_TOKEN` | 下面第三节生成的 token | Secret |
-   | `GH_REPO` | `thy2014/RoastWholeLamb-ResourceWebsite` | Text |
-   | `GH_BRANCH` | `main` | Text |
-   | `AUTH_SECRET` | 一串 32 位以上随机字符 | Secret |
-   | `ALLOWED_ORIGIN` | `https://xn--15q708eq7j.xn--0iv.gay` | Text |
-   | `MAX_FILE_MB` | `20`（可选） | Text |
-   | `ADMIN_USERS` | 你的用户名（可选，能删别人的资源） | Text |
+可选变量：
 
-5. 打开 `你的地址/api/health`，返回 `{"ok":true,...}` 才算成功
+| 变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `GH_REPO` | `thy2014/RoastWholeLamb-ResourceWebsite` | 换仓库才需要改 |
+| `GH_BRANCH` | `main` | 分支名 |
+| `AUTH_SECRET` | 由 `GH_TOKEN` 派生 | 登录凭证签名密钥，想单独控制就填一个随机串 |
+| `ALLOWED_ORIGIN` | `*` | 建议填 `https://xn--15q708eq7j.xn--0iv.gay` |
+| `MAX_FILE_MB` | `20` | 单文件上限 |
+| `ADMIN_USERS` | 空 | 逗号分隔的站长用户名，可以删任何人的资源 |
 
-### 方案 B：Vercel
+### 路线 B：Vercel（不用记 Worker 语法）
 
-1. 用 GitHub 登录 <https://vercel.com> → **Add New** → **Project** → 选这个仓库 → Import
-2. 根目录留空（`api/` 就在仓库根上），环境变量照上表填
-3. Deploy，地址形如 `https://xxx.vercel.app`
+1. Vercel 里 Import Git Repository，选 `RoastWholeLamb-ResourceWebsite`，框架选 Other，直接 Deploy。
+   `api/[...path].js` 会被自动识别成 Serverless Function，它内部就是调 `shared/core.js`。
+2. Project → Settings → Environment Variables 加 `GH_TOKEN`（其余可选同上），然后 Redeploy。
+3. 自检 `https://<项目>.vercel.app/api/health`，把项目域名填进 `config.js` 的 `apiBase`。
 
-> Vercel 免费版单次请求 4.5 MB 上限，大文件用 Cloudflare。
+## 四、接口
 
-### 最后一步
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/health` | 后端是否配好，返回 repo 和单文件上限 |
+| GET | `/api/list` | 资源清单 |
+| POST | `/api/register` | `{username,password}`，直接注册并返回登录凭证 |
+| POST | `/api/login` | `{username,password}` |
+| POST | `/api/upload` | 需 `Authorization: Bearer <token>`，`{name,data(base64),category}` |
+| GET | `/api/download/:id` | 带正确文件名的下载 |
+| DELETE | `/api/file/:id` | 需登录，只能删自己的（站长可删任意） |
 
-打开 `config.js`，把 `apiBase` 改成后端地址（末尾不带斜杠）：
-
-```js
-apiBase: "https://roast-lamb-api.xxx.workers.dev",
-```
-
-等 Pages 重新构建（约 1 分钟），刷新页面即可。
-
-## 三、生成 GitHub token
-
-1. <https://github.com/settings/personal-access-tokens/new>
-2. 名字随便，有效期建议 1 年
-3. **Repository access** → `Only select repositories`，只勾这个仓库
-4. **Permissions** → **Repository permissions** → **Contents** 设为 `Read and write`
-5. 生成后复制 `github_pat_...`，粘到后端 `GH_TOKEN`
-
-这个 token 只对这一个仓库有读写权限，泄露了也动不了其他仓库。
-
-## 四、用起来
-
-- 右上角「上传资源」→ 没登录会弹登录框，切到注册，用户名 + 密码（≥4 位）直接注册
-- 拖文件进框或点选，支持多选，一个一个传，有进度条
-- 传完立刻出在列表里，别人换台电脑打开同一个域名就能下
-- 自己传的卡片右上角有 `×`，鼠标移上去才显示
-
-限制：单文件 20 MB（GitHub 单文件硬上限 100 MB）；仓库总量建议别超 1 GB。
-
-## 五、目录
+## 五、文件结构
 
 ```
-├─ index.html          页面
-├─ styles.css          样式
-├─ app.js              前端逻辑（原生 JS，无构建步骤）
-├─ config.js           站点配置：后端地址、大小上限
-├─ data/
-│  ├─ index.json       资源清单，上传时后端自动写
-│  └─ accounts.json    账号表，只存 salt + PBKDF2 哈希
-├─ files/              文件本体，上传时后端自动写
-├─ shared/core.js      后端全部逻辑，也是可直接粘到 Cloudflare 的 Worker
-├─ api/[...path].js    Vercel 入口
-└─ CNAME               自定义域名
+index.html            页面
+styles.css            样式
+app.js                前端逻辑（原生 JS，无构建）
+config.js             站点名、apiBase 等配置
+CNAME                 自定义域名，别删
+data/index.json       资源清单
+ data/accounts.json   用户表（只存盐和哈希）
+files/.gitkeep        上传的文件放这
+shared/core.js        后端全部逻辑（也是完整的 Cloudflare Worker）
+api/[...path].js      Vercel 转发入口
 ```
 
-接口：`GET /api/health`、`GET /api/list`、`POST /api/register`、`POST /api/login`、`POST /api/upload`、`GET /api/download/:id`、`DELETE /api/file/:id`。
-
-## 六、出问题先看这几条
+## 六、排错
 
 | 现象 | 原因 |
-|---|---|
-| 「上传未接入后端」 | `config.js` 的 `apiBase` 没填或打不开，先试 `地址/api/health` |
-| `/api/health` 返回 `{"ok":false}` | 后端变量缺 `GH_TOKEN` 或 `GH_REPO` |
-| 上传报 GitHub 401 | token 权限不够，要 `Contents: Read and write` 且包含本仓库 |
-| 上传报 413 | 文件超过 `MAX_FILE_MB`，或 Vercel 的 4.5 MB 限制 |
-| 上传报 409 | 两人同时写同一个 json，代码会自动重试，再点一次即可 |
-| 下载 404 | 静态文件还没发布，等一分钟或走后端下载地址 |
-| 域名打不开 / 证书不对 | Pages 的 Custom domain 是否是这个域名；DNS 的 CNAME 指向 `thy2014.github.io` |
-
-> `data/accounts.json` 是公开文件，只有加盐哈希，没有明文密码。但密码太简单（比如 `1234`）理论上能被跑出来，别用你其他站点的同款密码。
+| --- | --- |
+| 顶部一直有「接口未接」提示 | `config.js` 里 `apiBase` 没填，或填错（多了斜杠、少了 https） |
+| `/api/health` 返回 `ok:false` | Worker 里 `GH_TOKEN` 没加、没存成 Secret，或者加完没重新 Deploy |
+| 上传报 401 | 登录过期（30 天），重新登录 |
+| 上传报 404 / `Not Found` | `GH_REPO` 写错，或者 token 没勾选这个仓库的 Contents 权限 |
+| 上传报 413 | 超过 `MAX_FILE_MB`，大文件建议压一下再传 |
+| 页面能打开但样式是旧的 | 浏览器缓存，强刷一次（Ctrl/Cmd + Shift + R） |
