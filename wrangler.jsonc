@@ -1,0 +1,10 @@
+// Cloudflare Worker 部署配置
+// 用法：Cloudflare 控制台 → Workers & Pages → Create application → Connect to Git（或 Import a repository）
+// → 选本仓库 → 部署即可。入口是 shared/core.js，Worker 名为 lamb-api。
+// 以后改后端只需 push 这个文件，Cloudflare 会自动重新部署。
+{
+  "name": "lamb-api",
+  "main": "shared/core.js",
+  "compatibility_date": "2025-06-01",
+  "workers_dev": true
+}
