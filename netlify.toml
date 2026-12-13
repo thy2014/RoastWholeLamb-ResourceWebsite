@@ -1,0 +1,16 @@
+# Netlify 部署配置：不跑构建，直接把仓库当静态站发布，/api/* 交给 Functions
+[build]
+  command = ""
+  publish = "."
+
+[build.environment]
+  NODE_VERSION = "20"
+
+[functions]
+  directory = "netlify/functions"
+
+# 后端代码不需要给浏览器缓存
+[[headers]]
+  for = "/shared/*"
+  [headers.values]
+    Cache-Control = "no-store"
