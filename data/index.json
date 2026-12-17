@@ -1,3 +1,16 @@
 {
-  "files": []
+  "files": [
+    {
+      "id": "mxrjzk2p21b7e6",
+      "name": "gz-test.txt",
+      "stored": "mxrjzk2p21b7e6__gz-test.txt",
+      "size": 740000,
+      "category": "doc",
+      "uploader": "__smoke_test__",
+      "time": 1797511586764,
+      "encoding": "gzip",
+      "packedSize": 2239,
+      "type": "text/plain; charset=utf-8"
+    }
+  ]
 }
