@@ -1,16 +1,3 @@
 {
-  "files": [
-    {
-      "id": "umxrkvmmfad353a2396f4",
-      "name": "bongo_tmp.exe",
-      "parts": 2,
-      "size": 8115032,
-      "category": "software",
-      "uploader": "12312312312",
-      "time": 1797513091363,
-      "encoding": "gzip",
-      "packedSize": 5401376,
-      "type": "application/x-msdownload"
-    }
-  ]
+  "files": []
 }
