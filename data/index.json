@@ -1,3 +1,14 @@
 {
-  "files": []
+  "files": [
+    {
+      "id": "u1a28407f0d72e3e4d5c6b7a",
+      "name": "e2e-8mb-test.bin",
+      "parts": 3,
+      "size": 9003008,
+      "category": "other",
+      "uploader": "__smoke_test__",
+      "time": 1797511465875,
+      "type": "application/octet-stream"
+    }
+  ]
 }
