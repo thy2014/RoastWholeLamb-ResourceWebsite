@@ -1,4 +1,5 @@
 # Netlify 部署配置：不跑构建，直接把仓库当静态站发布，/api/* 交给 Functions
+# 注意：在 Netlify 面板改了环境变量（如 MAX_FILE_MB）后，要重新部署一次才会生效
 [build]
   command = ""
   publish = "."
