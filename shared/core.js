@@ -20,7 +20,11 @@ const PBKDF2_ITER = 15000;
 const INDEX_PATH = "data/index.json";
 const ACCOUNTS_PATH = "data/accounts.json";
 const FILES_DIR = "files";
+const PARTS_DIR = "files/.parts";
 const DEFAULT_REPO = "thy2014/RoastWholeLamb-ResourceWebsite";
+// 大文件分片上传：每片原始大小 3MB，base64 后约 4MB，留在 Netlify 6MB 请求体限制以内
+const CHUNK_BYTES = 3 * 1024 * 1024;
+const MAX_PARTS = 16;
 
 /* ---------------- 响应与 CORS ---------------- */
 
@@ -207,6 +211,16 @@ async function ghGet(env, path) {
   return { sha: data.sha, text: "" };
 }
 
+/** 只取仓库文件的 sha 和 size，不下载内容（分片校验用） */
+async function ghStat(env, path) {
+  const url = `${GH_API}/repos/${repoOf(env)}/contents/${path}?ref=${branchOf(env)}&t=${Date.now()}`;
+  const res = await fetch(url, { headers: ghHeaders(env) });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`读取 ${path} 失败（GitHub ${res.status}）`);
+  const data = await res.json();
+  return { sha: data.sha, size: Number(data.size) || 0 };
+}
+
 async function ghPut(env, path, contentB64, message, sha) {
   const body = { message, content: contentB64, branch: branchOf(env) };
   if (sha) body.sha = sha;
@@ -271,7 +285,7 @@ function maxBytes(env) {
 
 function safeName(name) {
   const cleaned = String(name || "file")
-    .replace(/[\\/:*?"<>|\r\n\t]/g, "_")
+    .replace(/[\\/:*?\"<>|\r\n\t]/g, "_")
     .replace(/^\.+/, "")
     .trim();
   const cut = cleaned.length > 90 ? cleaned.slice(cleaned.length - 90) : cleaned;
@@ -285,6 +299,23 @@ function newId() {
 function rawUrl(env, stored) {
   const ownerRepo = repoOf(env);
   return `https://raw.githubusercontent.com/${ownerRepo}/${branchOf(env)}/${FILES_DIR}/${encodeURIComponent(stored)}`;
+}
+
+/** 仓库内任意路径的 raw 地址（逐段编码，保留斜杠） */
+function rawUrlPath(env, repoPath) {
+  const ownerRepo = repoOf(env);
+  const segs = String(repoPath).split("/").map(encodeURIComponent).join("/");
+  return `https://raw.githubusercontent.com/${ownerRepo}/${branchOf(env)}/${segs}`;
+}
+
+function partPath(id, index) {
+  return `${PARTS_DIR}/${id}/${index}.part`;
+}
+
+function b64ByteLen(b64) {
+  const s = String(b64 || "");
+  const pad = s.endsWith("==") ? 2 : s.endsWith("=") ? 1 : 0;
+  return Math.floor((s.length * 3) / 4) - pad;
 }
 
 function cleanCategory(v) {
@@ -374,15 +405,22 @@ async function handleUpload(env, body, username) {
 
   await ghPut(env, `${FILES_DIR}/${stored}`, dataB64, `上传 ${name}（${username}）`);
 
+  const gz = body.gz === true;
   const record = {
     id,
     name,
     stored,
-    size,
+    size: gz ? Math.max(0, Number(body.origSize) || 0) || size : size,
     category: cleanCategory((body && body.category) || ""),
     uploader: username,
     time: Date.now(),
   };
+  if (gz) {
+    record.encoding = "gzip";
+    record.packedSize = size;
+    if (!record.size) record.size = size;
+  }
+  if (body.type) record.type = String(body.type).slice(0, 100);
 
   try {
     await mutateJson(
@@ -402,6 +440,96 @@ async function handleUpload(env, body, username) {
       const f = await ghGet(env, `${FILES_DIR}/${stored}`);
       if (f) await ghDelete(env, `${FILES_DIR}/${stored}`, f.sha, `回滚 ${name}`);
     } catch {}
+    throw err;
+  }
+
+  return json({ ok: true, file: record }, 200, env);
+}
+
+/* ---- 分片上传：大文件先一片片存进 files/.parts/<id>/，下载时再拼起来实时流出去 ---- */
+
+async function handleUploadPart(env, body, username) {
+  const id = String((body && body.id) || "").trim();
+  if (!/^[a-z0-9]{8,32}$/.test(id)) return fail("上传编号不对", 400, env);
+  const total = Number(body && body.total);
+  if (!Number.isInteger(total) || total < 1 || total > MAX_PARTS) return fail("分片数量不对", 400, env);
+  const index = Number(body && body.index);
+  if (!Number.isInteger(index) || index < 0 || index >= total) return fail("分片序号不对", 400, env);
+
+  const dataB64 = String((body && body.data) || "").replace(/\s/g, "");
+  if (!dataB64) return fail("分片内容是空的", 400, env);
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(dataB64.slice(0, 400))) return fail("分片内容格式不对", 400, env);
+  const partBytes = b64ByteLen(dataB64);
+  if (partBytes > CHUNK_BYTES + 3) return fail("分片太大了", 413, env);
+
+  const path = partPath(id, index);
+  const old = await ghStat(env, path);
+  await ghPut(env, path, dataB64, `上传分片 ${id} 第 ${index + 1}/${total} 片（${username}）`, old ? old.sha : undefined);
+  return json({ ok: true, id, index, size: partBytes }, 200, env);
+}
+
+async function handleUploadComplete(env, body, username) {
+  const id = String((body && body.id) || "").trim();
+  if (!/^[a-z0-9]{8,32}$/.test(id)) return fail("上传编号不对", 400, env);
+  const name = String((body && body.name) || "").trim().slice(0, 120);
+  if (!name) return fail("缺少文件名", 400, env);
+  const total = Number(body && body.total);
+  if (!Number.isInteger(total) || total < 1 || total > MAX_PARTS) return fail("分片数量不对", 400, env);
+  const declaredSize = Number(body && body.size);
+  if (!(declaredSize > 0)) return fail("缺少文件大小", 400, env);
+  if (declaredSize > maxBytes(env)) {
+    return fail(`单个文件不能超过 ${Math.round(maxBytes(env) / 1024 / 1024)} MB`, 413, env);
+  }
+
+  // 把每片确认一遍，所有分片都到了才登记
+  let packed = 0;
+  for (let i = 0; i < total; i++) {
+    let st = null;
+    try {
+      st = await ghStat(env, partPath(id, i));
+    } catch {}
+    if (!st) return fail(`第 ${i + 1}/${total} 片还没传上去，重试一下`, 409, env);
+    packed += st.size;
+  }
+  if (packed > maxBytes(env)) {
+    return fail(`单个文件不能超过 ${Math.round(maxBytes(env) / 1024 / 1024)} MB`, 413, env);
+  }
+
+  const gz = body.gz === true;
+  const record = {
+    id,
+    name,
+    parts: total,
+    size: declaredSize,
+    category: cleanCategory((body && body.category) || ""),
+    uploader: username,
+    time: Date.now(),
+  };
+  if (gz) {
+    record.encoding = "gzip";
+    record.packedSize = packed;
+  }
+  if (body.type) record.type = String(body.type).slice(0, 100);
+
+  try {
+    await mutateJson(
+      env,
+      INDEX_PATH,
+      { files: [] },
+      (d) => {
+        d.files = Array.isArray(d.files) ? d.files : [];
+        if (d.files.some((f) => f.id === id)) throw new Error("这个上传已经登记过了");
+        d.files.unshift(record);
+        return d;
+      },
+      `登记 ${name}`,
+    );
+  } catch (err) {
+    if (String((err && err.message) || "").indexOf("登记过了") >= 0) {
+      const { data } = await readJson(env, INDEX_PATH, { files: [] });
+      const exist = (data.files || []).find((f) => f.id === id);
+      if (exist) return json({ ok: true, file: exist }, 200, env);
+    }
     throw err;
   }
 
@@ -428,7 +556,14 @@ async function handleDelete(env, id, username) {
     `移除 ${target.name}`,
   );
 
-  if (target.stored) {
+  if (target.parts) {
+    for (let i = 0; i < target.parts; i++) {
+      try {
+        const st = await ghStat(env, partPath(target.id, i));
+        if (st) await ghDelete(env, partPath(target.id, i), st.sha, `删除 ${target.name}`);
+      } catch {}
+    }
+  } else if (target.stored) {
     try {
       const file = await ghGet(env, `${FILES_DIR}/${target.stored}`);
       if (file) await ghDelete(env, `${FILES_DIR}/${target.stored}`, file.sha, `删除 ${target.name}`);
@@ -442,19 +577,71 @@ async function handleDownload(env, id) {
   const { data } = await readJson(env, INDEX_PATH, { files: [] });
   const files = Array.isArray(data.files) ? data.files : [];
   const target = files.find((f) => f.id === id);
-  if (!target || !target.stored) return fail("文件不存在", 404, env);
+  if (!target || (!target.stored && !target.parts)) return fail("文件不存在", 404, env);
 
-  const upstream = await fetch(rawUrl(env, target.stored), { headers: ghHeaders(env) });
-  if (!upstream.ok) return fail(`源文件取不到（${upstream.status}）`, 502, env);
-
+  const gz = target.encoding === "gzip";
   const headers = {
-    "Content-Type": upstream.headers.get("Content-Type") || "application/octet-stream",
+    "Content-Type": target.type || "application/octet-stream",
     "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(target.name)}`,
     "Cache-Control": "public, max-age=600",
     ...corsHeaders(env),
   };
-  const len = upstream.headers.get("Content-Length");
-  if (len) headers["Content-Length"] = len;
+  if (gz) headers["Content-Encoding"] = "gzip";
+  const packedSize = Number(target.packedSize) || Number(target.size) || 0;
+
+  // 分片文件：按顺序把每片从 GitHub 拉下来，边拉边吐给浏览器
+  if (target.parts) {
+    const total = Number(target.parts) || 0;
+    if (packedSize) headers["Content-Length"] = String(packedSize);
+    let index = 0;
+    let reader = null;
+    const stream = new ReadableStream({
+      async pull(controller) {
+        try {
+          for (;;) {
+            if (!reader) {
+              if (index >= total) {
+                controller.close();
+                return;
+              }
+              const res = await fetch(rawUrlPath(env, partPath(target.id, index)), { headers: ghHeaders(env) });
+              if (!res.ok || !res.body) {
+                controller.error(new Error(`第 ${index + 1} 片取不到（${res.status}）`));
+                return;
+              }
+              reader = res.body.getReader();
+            }
+            const { done, value } = await reader.read();
+            if (done) {
+              reader = null;
+              index += 1;
+              continue;
+            }
+            controller.enqueue(value);
+            return;
+          }
+        } catch (err) {
+          controller.error(err);
+        }
+      },
+      cancel() {
+        try {
+          if (reader) reader.cancel();
+        } catch {}
+      },
+    });
+    return new Response(stream, { status: 200, headers });
+  }
+
+  const upstream = await fetch(rawUrl(env, target.stored), { headers: ghHeaders(env) });
+  if (!upstream.ok) return fail(`源文件取不到（${upstream.status}）`, 502, env);
+
+  if (packedSize) {
+    headers["Content-Length"] = String(packedSize);
+  } else {
+    const len = upstream.headers.get("Content-Length");
+    if (len) headers["Content-Length"] = len;
+  }
   return new Response(upstream.body, { status: 200, headers });
 }
 
@@ -506,6 +693,18 @@ export async function route(request, env) {
     const username = await verifyToken(env, bearer(request));
     if (!username) return fail("请先登录再上传", 401, env);
     return handleUpload(env, await request.json().catch(() => ({})), username);
+  }
+
+  if (path === "/api/upload/part" && request.method === "POST") {
+    const username = await verifyToken(env, bearer(request));
+    if (!username) return fail("请先登录再上传", 401, env);
+    return handleUploadPart(env, await request.json().catch(() => ({})), username);
+  }
+
+  if (path === "/api/upload/complete" && request.method === "POST") {
+    const username = await verifyToken(env, bearer(request));
+    if (!username) return fail("请先登录再上传", 401, env);
+    return handleUploadComplete(env, await request.json().catch(() => ({})), username);
   }
 
   const dl = /^\/api\/download\/([^/]+)$/.exec(path);
