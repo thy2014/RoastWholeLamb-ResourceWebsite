@@ -6,14 +6,13 @@ window.SITE_CONFIG = {
   siteName: "烤全羊资源站",
 
   /**
-   * 后端地址：留空表示页面和接口在同一个域名下。
-   * 页面在 GitHub Pages、后端在 Cloudflare 或 Vercel 时，这里要填后端的根地址，
-   * 例如 "https://roast-lamb-api.你的名字.workers.dev"，末尾不要带斜杠。
+   * 后端地址（Netlify Functions）。末尾不要带斜杠。
+   * 以后绑了独立子域，把这里换成新域名就行。
    */
-  apiBase: "",
+  apiBase: "https://roastwholelamb-resourcewebsite.netlify.app",
 
-  // 单文件上限（MB）。后端也用 MAX_FILE_MB 限制，两边最好填一样。
-  maxFileMB: 20,
+  // 单文件上限（MB）。后端 MAX_FILE_MB 设的是 4，两边保持一致。
+  maxFileMB: 4,
 
   // 数据仓库（文件、清单、账号都存在这里）
   repo: {
