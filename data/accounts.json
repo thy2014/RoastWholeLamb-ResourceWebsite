@@ -1,3 +1,10 @@
 {
-  "users": {}
+  "users": {
+    "13123123": {
+      "salt": "c6485131cc306de96b45431b9af74e54",
+      "hash": "cf59c9b93df279b976cbe858f09ae3c2b1ecb2d6d90fcd5f2753520c33241646",
+      "iter": 15000,
+      "created": 1797509383980
+    }
+  }
 }
