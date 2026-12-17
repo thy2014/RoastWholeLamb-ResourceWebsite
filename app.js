@@ -147,7 +147,7 @@
     els.banner.hidden = ok;
     if (!ok) {
       els.banner.innerHTML =
-        '上传接口还没接上，现在只能浏览和下载。把 <b>shared/core.js</b> 粘到 Cloudflare Worker 部署一次，' +
+        '上传接口还没接上，现在只能浏览和下载。把 <b>worker/worker.js</b> 部署一次，' +
         '再把地址填到 <b>config.js</b> 的 <code>apiBase</code> 就行了，步骤在 README 里。';
     }
   }
@@ -440,20 +440,47 @@
     }
   }
 
-  function readAsBase64(file, onProgress) {
+  // 每片 3MB：base64 后约 4MB，留在后端 6MB 请求体限制内
+  const CHUNK_BYTES = 3 * 1024 * 1024;
+  const SINGLE_MAX = 3 * 1024 * 1024;
+
+  function readAsBuffer(file, onProgress) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onprogress = (e) => {
         if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total);
       };
-      reader.onload = () => {
-        const s = String(reader.result || "");
-        const idx = s.indexOf(",");
-        resolve(idx >= 0 ? s.slice(idx + 1) : s);
-      };
+      reader.onload = () => resolve(new Uint8Array(reader.result));
       reader.onerror = () => reject(new Error("读取文件失败"));
-      reader.readAsDataURL(file);
+      reader.readAsArrayBuffer(file);
     });
+  }
+
+  function bytesToBase64(bytes) {
+    let bin = "";
+    const STEP = 0x8000;
+    for (let i = 0; i < bytes.length; i += STEP) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + STEP, bytes.length)));
+    }
+    return btoa(bin);
+  }
+
+  // 上传前先用浏览器自带的 gzip 压一遍；压完没小多少（zip / 图片 / 视频等）就不压
+  async function maybeGzip(bytes) {
+    if (typeof CompressionStream === "undefined" || bytes.length < 32 * 1024) return { bytes, gz: false };
+    try {
+      const packed = new Uint8Array(
+        await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer(),
+      );
+      if (packed.length < bytes.length * 0.92) return { bytes: packed, gz: true };
+    } catch {}
+    return { bytes, gz: false };
+  }
+
+  function newUploadId() {
+    const rand = new Uint8Array(6);
+    crypto.getRandomValues(rand);
+    return "u" + Date.now().toString(36) + Array.from(rand, (b) => b.toString(16).padStart(2, "0")).join("");
   }
 
   function queueItem(file) {
@@ -477,10 +504,10 @@
     if (typeof width === "number") ui.bar.style.width = Math.max(0, Math.min(100, width)) + "%";
   }
 
-  function postUpload(file, b64, onProgress) {
+  function postJson(path, body, onProgress, timeout) {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      xhr.open("POST", apiUrl("/upload"), true);
+      xhr.open("POST", apiUrl(path), true);
       xhr.setRequestHeader("Content-Type", "application/json");
       xhr.setRequestHeader("Authorization", "Bearer " + state.token);
       xhr.upload.onprogress = (e) => {
@@ -493,13 +520,9 @@
         else reject(Object.assign(new Error(data.error || `上传失败（${xhr.status}）`), { status: xhr.status }));
       };
       xhr.onerror = () => reject(new Error("网络断了，上传没成功"));
-      xhr.ontimeout = () => reject(new Error("上传超时，文件可能太大了"));
-      xhr.timeout = 180000;
-      xhr.send(JSON.stringify({
-        name: file.name,
-        category: categoryOf(file.name),
-        data: b64,
-      }));
+      xhr.ontimeout = () => reject(new Error("上传超时，重试一下"));
+      xhr.timeout = timeout || 180000;
+      xhr.send(JSON.stringify(body));
     });
   }
 
@@ -509,20 +532,60 @@
       return { ok: false, error: `${file.name} 太大，单文件不能超过 ${state.maxMB} MB` };
     }
 
-    setStatus(ui, "读取", "", 6);
-    let b64;
+    setStatus(ui, "读取", "", 5);
+    let raw;
     try {
-      b64 = await readAsBase64(file, (p) => setStatus(ui, "读取", "", 6 + p * 14));
+      raw = await readAsBuffer(file, (p) => setStatus(ui, "读取", "", 5 + p * 10));
     } catch (err) {
       setStatus(ui, "读取失败", "err", 0);
       return { ok: false, error: "文件读不出来，换个文件试试" };
     }
 
-    setStatus(ui, "上传", "", 25);
+    setStatus(ui, "压缩中", "", 16);
+    const packed = await maybeGzip(raw);
+    const bytes = packed.bytes;
+    const gz = packed.gz;
+    const type = file.type || "application/octet-stream";
+
     try {
-      const data = await postUpload(file, b64, (p) => setStatus(ui, "上传", "", 25 + p * 70));
-      setStatus(ui, "完成", "ok", 100);
-      return { ok: true, file: data.file };
+      let record;
+      if (bytes.length <= SINGLE_MAX) {
+        const b64 = bytesToBase64(bytes);
+        setStatus(ui, "上传", "", 25);
+        const data = await postJson(
+          "/upload",
+          { name: file.name, category: categoryOf(file.name), data: b64, gz, origSize: file.size, type },
+          (p) => setStatus(ui, "上传", "", 25 + p * 70),
+        );
+        record = data.file;
+      } else {
+        const id = newUploadId();
+        const total = Math.ceil(bytes.length / CHUNK_BYTES);
+        for (let i = 0; i < total; i++) {
+          const slice = bytes.subarray(i * CHUNK_BYTES, Math.min((i + 1) * CHUNK_BYTES, bytes.length));
+          const b64 = bytesToBase64(slice);
+          const base = 20 + (i / total) * 70;
+          setStatus(ui, `上传 ${i + 1}/${total}`, "", base);
+          await postJson(
+            "/upload/part",
+            { id, index: i, total, data: b64 },
+            (p) => setStatus(ui, `上传 ${i + 1}/${total}`, "", base + (p * 70) / total),
+          );
+        }
+        setStatus(ui, "合并", "", 92);
+        const data = await postJson("/upload/complete", {
+          id,
+          name: file.name,
+          category: categoryOf(file.name),
+          total,
+          size: file.size,
+          gz,
+          type,
+        });
+        record = data.file;
+      }
+      setStatus(ui, gz ? "完成·已压缩" : "完成", "ok", 100);
+      return { ok: true, file: record };
     } catch (err) {
       if (err.status === 401) {
         logout();
