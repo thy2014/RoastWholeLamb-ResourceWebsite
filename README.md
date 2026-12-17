@@ -8,7 +8,7 @@
 - 密码不是明文，服务端用 PBKDF2-SHA256 加盐哈希后才写入 `data/accounts.json`
 - 注册不需要邮箱，起个用户名 + 密码就行
 - 登录凭证是服务端签名的，30 天有效，存在浏览器 localStorage 里，不会保存明文密码
-- 单文件上限 4 MB（Netlify 函数请求体限制，见下方 `MAX_FILE_MB`）
+- 单文件上限 20 MB：小于 3 MB 直接传；更大的文件前端会先 gzip 压一遍（压不动就不压），再按 3 MB 一片分片上传，后端按顺序拼回来，绕开 Netlify 单次请求 6 MB 的上限
 
 ## 一、现在是什么状态
 
@@ -43,8 +43,8 @@ GitHub Pages 是纯静态托管，只能读，不能写仓库。
    `netlify.toml` 里已经写好：不跑构建、发布根目录、Functions 目录 `netlify/functions`。
 3. 环境变量（Site configuration / 项目设置里加）：
    - `GH_TOKEN` = 第 1 步的 token（**勾选 Contains secret values / Secret**）
-   - `MAX_FILE_MB` = `4`（Netlify 免费函数请求体约 6 MB，base64 后膨胀 4/3，4 MB 原文件刚好在限额内）
-4. 部署后打开 `https://<站点>.netlify.app/api/health`，应返回 `{"ok":true,"repo":"thy2014/RoastWholeLamb-ResourceWebsite","maxMB":4}`。
+   - `MAX_FILE_MB` = `20`
+4. 部署后打开 `https://<站点>.netlify.app/api/health`，应返回 `{"ok":true,"repo":"thy2014/RoastWholeLamb-ResourceWebsite","maxMB":20}`。
 5. **把项目可见性改成公开**：否则匿名访问会 401 `Login Redirect`。
    新版面板：顶部 **Manage** → **Name and address** 页旁的 **General / Settings** → **Visitor access** → **Edit visibility** → 选 **Public**，Applies to 选 **Production and previews** → **Save**。
 6. 把站点地址填进 `config.js` 的 `apiBase`（**结尾不要带斜杠**），提交。
@@ -57,7 +57,7 @@ GitHub Pages 是纯静态托管，只能读，不能写仓库。
 | `GH_BRANCH` | `main` | 分支名 |
 | `AUTH_SECRET` | 由 `GH_TOKEN` 派生 | 登录凭证签名密钥，想单独控制就填一个随机串 |
 | `ALLOWED_ORIGIN` | `*` | 建议填 `https://xn--15q708eq7j.xn--0iv.gay` |
-| `MAX_FILE_MB` | `20` | 单文件上限（Netlify 上必须 ≤ 4） |
+| `MAX_FILE_MB` | `20` | 单文件上限（MB）；Netlify 流式响应上限 20 MB，别超过 20 |
 | `ADMIN_USERS` | 空 | 逗号分隔的站长用户名，可以删任何人的资源 |
 
 ### 其他平台（备选）
@@ -73,7 +73,9 @@ GitHub Pages 是纯静态托管，只能读，不能写仓库。
 | GET | `/api/list` | 资源清单 |
 | POST | `/api/register` | `{username,password}`，直接注册并返回登录凭证 |
 | POST | `/api/login` | `{username,password}` |
-| POST | `/api/upload` | 需 `Authorization: Bearer <token>`，`{name,data(base64),category}` |
+| POST | `/api/upload` | 需登录，一次传完：`{name,data(base64),category,gz,origSize,type}` |
+| POST | `/api/upload/part` | 需登录，分片上传：`{id,index,total,data(base64)}`，每片 3 MB |
+| POST | `/api/upload/complete` | 需登录，登记分片文件：`{id,name,category,total,size,gz,type}` |
 | GET | `/api/download/:id` | 带正确文件名的下载 |
 | DELETE | `/api/file/:id` | 需登录，只能删自己的（站长可删任意） |
 
@@ -88,6 +90,7 @@ CNAME                      自定义域名，别删
 data/index.json            资源清单
 data/accounts.json         用户表（只存盐和哈希）
 files/.gitkeep             上传的文件放这
+files/.parts/<id>/<n>.part 大文件的分片（3 MB 一片，下载时按顺序流式拼接）
 shared/core.js             后端全部逻辑（无依赖）
 netlify.toml               Netlify 配置
 netlify/functions/api.mjs  Netlify Functions 入口（/api/*）
@@ -106,5 +109,6 @@ tests/api.test.mjs         本地单元测试（node tests/api.test.mjs）
 | `/api/health` 返回 `ok:false` | 没加 `GH_TOKEN`，或没勾 Secret，或改完环境变量没有重新部署 |
 | 上传报 401 | 登录过期（30 天），重新登录 |
 | 上传报 404 / `Not Found` | `GH_REPO` 写错，或者 token 没勾选这个仓库的 Contents 权限 |
-| 上传报 413 | 超过 `MAX_FILE_MB`（Netlify 上为 4 MB） |
+| 上传报 413 | 超过 `MAX_FILE_MB` |
+| 上传 10 MB 以上失败 | 确认 Netlify 环境变量 `MAX_FILE_MB` 已改成 `20` 并重新部署 |
 | 页面能打开但样式是旧的 | 浏览器缓存，强刷一次（Ctrl/Cmd + Shift + R） |

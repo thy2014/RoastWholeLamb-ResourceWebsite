@@ -11,8 +11,8 @@ window.SITE_CONFIG = {
    */
   apiBase: "https://roastwholelamb-resourcewebsite.netlify.app",
 
-  // 单文件上限（MB）。后端 MAX_FILE_MB 设的是 4，两边保持一致。
-  maxFileMB: 4,
+  // 单文件上限（MB）。后端 MAX_FILE_MB 也要设成一样，两边保持一致。
+  maxFileMB: 20,
 
   // 数据仓库（文件、清单、账号都存在这里）
   repo: {
