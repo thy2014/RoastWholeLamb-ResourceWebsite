@@ -5,6 +5,12 @@
       "hash": "cf59c9b93df279b976cbe858f09ae3c2b1ecb2d6d90fcd5f2753520c33241646",
       "iter": 15000,
       "created": 1797509383980
+    },
+    "__smoke_test__": {
+      "salt": "3de1731d18eb3cdc89b83c8ed1f0d06b",
+      "hash": "a71f397a44dcb7589d1713aaf6f67f85cf64e823208d17f9b8d6e9d6ab32630d",
+      "iter": 15000,
+      "created": 1797509781188
     }
   }
 }
