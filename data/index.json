@@ -1,3 +1,14 @@
 {
-  "files": []
+  "files": [
+    {
+      "id": "u1a2840892bf3f4e5d6c7b8a",
+      "name": "e2e-20mb-test.bin",
+      "parts": 7,
+      "size": 20971520,
+      "category": "other",
+      "uploader": "__smoke_test__",
+      "time": 1797511535913,
+      "type": "application/octet-stream"
+    }
+  ]
 }
