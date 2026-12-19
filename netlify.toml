@@ -10,6 +10,8 @@
 [functions]
   directory = "netlify/functions"
 
+# 改了 shared/core.js 或本文件后，Netlify 应自动重新构建 Functions；若 Deploys 里显示 skipped，在面板里手动触发一次部署
+
 # 后端代码不需要给浏览器缓存
 [[headers]]
   for = "/shared/*"
