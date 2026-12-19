@@ -33,11 +33,30 @@
     chips: $("chips"),
     sort: $("sortSelect"),
     refreshBtn: $("refreshBtn"),
-    uploadPanel: $("uploadPanel"),
-    dropZone: $("dropZone"),
+    // 上传中心（重做版）
+    uploadModal: $("uploadModal"),
+    uploadClose: $("uploadClose"),
+    uploadDrop: $("uploadDrop"),
     fileInput: $("fileInput"),
+    uploadAddBtn: $("uploadAddBtn"),
+    uploadDoneBtn: $("uploadDoneBtn"),
+    uploadCancelAll: $("uploadCancelAll"),
+    uploadClearDone: $("uploadClearDone"),
+    uploadStatus: $("uploadStatus"),
+    uploadRingFg: $("uploadRingFg"),
+    uploadRingText: $("uploadRingText"),
+    uploadStatText: $("uploadStatText"),
+    uploadBatchCount: $("uploadBatchCount"),
+    uploadSpeed: $("uploadSpeed"),
+    uploadEta: $("uploadEta"),
+    uploadDoneCount: $("uploadDoneCount"),
+    uploadListHead: $("uploadListHead"),
+    uploadListCount: $("uploadListCount"),
     uploadQueue: $("uploadQueue"),
-    uploadSummary: $("uploadSummary"),
+    uploadListEmpty: $("uploadListEmpty"),
+    uploadSub: $("uploadSub"),
+    uploadMini: $("uploadMini"),
+    uploadMiniText: $("uploadMiniText"),
     grid: $("fileGrid"),
     empty: $("emptyState"),
     loading: $("loadingState"),
@@ -342,13 +361,13 @@
       els.authArea.innerHTML = `<button class="btn" id="loginBtn">登录 / 注册</button>`;
       $("loginBtn").addEventListener("click", () => openAuth("login"));
       els.uploadBtn.textContent = "上传资源";
-      els.uploadPanel.hidden = true;
     }
   }
 
   function renderDropHint() {
-    const hint = els.dropZone.querySelector(".drop-hint");
-    if (hint) hint.textContent = `单个文件最大 ${state.maxMB} MB · 支持多选 · 传上去别人就能下`;
+    if (els.uploadSub) {
+      els.uploadSub.textContent = `单文件最大 ${state.maxMB} MB · 支持多选、分片与自动压缩`;
+    }
   }
 
   function render() {
@@ -747,7 +766,8 @@
       render();
       toast(state.mode === "login" ? "登录好了" : "注册成功，欢迎", "ok");
       els.password.value = "";
-      if (state.mode === "register") els.uploadPanel.hidden = false;
+      // 刚才是点「上传资源」被拦下来登录的，登完直接把上传中心打开
+      openUpload();
     } catch (err) {
       showAuthError(err.message || "出错了，稍后再试");
     } finally {
@@ -763,6 +783,7 @@
     localStorage.removeItem(LS_TOKEN);
     localStorage.removeItem(LS_USER);
     render();
+    resetUploadAll();
     toast("已退出");
   }
 
@@ -784,17 +805,68 @@
     return false;
   }
 
-  function toggleUploadPanel() {
+/* ---------- 上传中心：打开 / 收起 / 后台胶囊 ---------- */
+
+  function openUpload() {
     if (!ensureLoggedIn()) return;
-    els.uploadPanel.hidden = !els.uploadPanel.hidden;
-    if (!els.uploadPanel.hidden) {
-      els.uploadPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }
+    els.uploadModal.hidden = false;
+    refreshMini();
+    setTimeout(() => {
+      if (els.uploadDrop && !els.uploadModal.hidden) els.uploadDrop.focus({ preventScroll: true });
+    }, 80);
+  }
+
+  function hasActiveJobs() {
+    return uploadJobs.some((j) => j.state === "queued" || j.state === "running");
+  }
+
+  function minimizeUpload() {
+    els.uploadModal.hidden = true;
+    refreshMini();
+  }
+
+  function closeUpload() {
+    if (hasActiveJobs()) { minimizeUpload(); return; }
+    els.uploadModal.hidden = true;
+    clearFinishedJobs();
+    refreshMini();
+  }
+
+  function resetUploadAll() {
+    uploadJobs.forEach((j) => {
+      j.aborted = true;
+      if (j.xhr) { try { j.xhr.abort(); } catch {} }
+    });
+    uploadJobs.splice(0, uploadJobs.length);
+    els.uploadQueue.innerHTML = "";
+    els.uploadModal.hidden = true;
+    els.uploadMini.hidden = true;
+    updateEmptyState();
+    refreshOverall();
+  }
+
+  /* ---------- 格式化小工具 ---------- */
+
+  function fmtSpeed(bps) {
+    const n = Number(bps) || 0;
+    if (n < 1024) return Math.round(n) + " B/s";
+    if (n < 1024 * 1024) return (n / 1024).toFixed(0) + " KB/s";
+    return (n / 1024 / 1024).toFixed(1) + " MB/s";
+  }
+
+  function fmtEta(sec) {
+    if (!isFinite(sec) || sec <= 0) return "—";
+    if (sec < 1) return "马上";
+    if (sec < 60) return Math.ceil(sec) + " 秒";
+    const m = Math.floor(sec / 60);
+    const s = Math.round(sec % 60);
+    return `${m} 分 ${s} 秒`;
   }
 
   // 每片 3MB：base64 后约 4MB，留在后端 6MB 请求体限制内
   const CHUNK_BYTES = 3 * 1024 * 1024;
   const SINGLE_MAX = 3 * 1024 * 1024;
+  const RING_CIRC = 2 * Math.PI * 34;
 
   function readAsBuffer(file, onProgress) {
     return new Promise((resolve, reject) => {
@@ -835,74 +907,267 @@
     return "u" + Date.now().toString(36) + Array.from(rand, (b) => b.toString(16).padStart(2, "0")).join("");
   }
 
-  const uploadJobs = [];
+  /* ---------- 队列状态 ---------- */
 
-  function queueItem(file, meta) {
+  const uploadJobs = [];
+  const speedSamples = [];
+  let pumping = false;
+  let batchOk = 0;
+  let batchErrors = [];
+
+  function updateEmptyState() {
+    const n = uploadJobs.length;
+    els.uploadListEmpty.hidden = n > 0;
+    els.uploadListHead.hidden = n === 0;
+    els.uploadStatus.hidden = n === 0;
+  }
+
+  function createJob(file, meta) {
+    const cat = categoryOf(file.name);
     const row = document.createElement("div");
-    row.className = "up-item";
+    row.className = "uq-item queued";
+    row.dataset.state = "queued";
     row.innerHTML = `
-      <span class="up-ico">⏳</span>
-      <span class="up-name" title="${esc(file.name)}">${esc(file.name)}</span>
-      <span class="up-bar"><i></i></span>
-      <span class="up-status">排队</span>
-      <button class="up-act" type="button" title="取消">×</button>`;
+      <div class="uq-icon">${ICONS[cat] || "📦"}</div>
+      <div class="uq-main">
+        <div class="uq-top">
+          <span class="uq-name" title="${esc(file.name)}">${esc(file.name)}</span>
+          <span class="uq-size">${fmtSize(file.size)}</span>
+          <span class="uq-pct">0%</span>
+        </div>
+        <div class="uq-track"><i></i></div>
+        <div class="uq-bottom">
+          <span class="uq-state">排队中</span>
+          <span class="uq-extra"></span>
+        </div>
+      </div>
+      <div class="uq-actions">
+        <button type="button" class="uq-btn stop" title="取消上传">✕</button>
+      </div>`;
     els.uploadQueue.appendChild(row);
-    const ui = {
+    const job = {
       row,
-      ico: row.querySelector(".up-ico"),
-      bar: row.querySelector(".up-bar i"),
-      status: row.querySelector(".up-status"),
-      act: row.querySelector(".up-act"),
+      pct: row.querySelector(".uq-pct"),
+      bar: row.querySelector(".uq-track i"),
+      stateEl: row.querySelector(".uq-state"),
+      extraEl: row.querySelector(".uq-extra"),
+      btn: row.querySelector(".uq-btn"),
       file,
       meta: meta || { summary: "", intro: "" },
       state: "queued",
       progress: 0,
+      stage: "排队中",
+      extra: "",
+      gz: false,
       aborted: false,
       xhr: null,
     };
-    ui.act.addEventListener("click", () => {
-      if (ui.state === "running" || ui.state === "queued") {
-        ui.aborted = true;
-        if (ui.xhr) { try { ui.xhr.abort(); } catch {} }
-      } else if (ui.state === "failed") {
-        runJob(ui);
-      } else {
-        ui.row.remove();
-      }
-    });
-    return ui;
+    job.btn.addEventListener("click", () => onJobAction(job));
+    return job;
   }
 
-  function setStatus(ui, text, cls, width) {
-    ui.status.textContent = text;
-    ui.status.className = "up-status" + (cls ? " " + cls : "");
-    if (typeof width === "number") {
-      ui.bar.style.width = Math.max(0, Math.min(100, width)) + "%";
-      ui.progress = Math.max(0, Math.min(100, width));
-      refreshSummary();
+  function updateJobDom(job) {
+    const st = job.state;
+    if (job.row.dataset.state !== st) {
+      job.row.dataset.state = st;
+      job.row.className = "uq-item " + st;
+    }
+    const pct = Math.max(0, Math.min(100, Math.round(job.progress)));
+    job.pct.textContent = pct + "%";
+    job.bar.style.width = pct + "%";
+    job.stateEl.textContent = job.stage || "";
+    job.extraEl.textContent = job.extra || "";
+    if (st === "queued" || st === "running") {
+      job.btn.className = "uq-btn stop";
+      job.btn.textContent = "✕";
+      job.btn.title = "取消上传";
+    } else if (st === "failed" || st === "cancelled") {
+      job.btn.className = "uq-btn retry";
+      job.btn.textContent = "↻";
+      job.btn.title = "重试";
+    } else {
+      job.btn.className = "uq-btn";
+      job.btn.textContent = "✕";
+      job.btn.title = "移除记录";
     }
   }
 
-  function refreshSummary() {
-    if (!uploadJobs.length) { els.uploadSummary.hidden = true; return; }
-    const sum = uploadJobs.reduce((a, j) => a + (j.state === "ok" ? 100 : j.progress || 0), 0);
-    const pct = Math.round(sum / uploadJobs.length);
-    const running = uploadJobs.some((j) => j.state === "running" || j.state === "queued");
-    const failed = uploadJobs.filter((j) => j.state === "failed").length;
-    const ok = uploadJobs.filter((j) => j.state === "ok").length;
-    let text;
-    if (running) text = `总进度 ${pct}% · 共 ${uploadJobs.length} 个文件`;
-    else if (failed) text = `完成 ${ok} 个，失败 ${failed} 个（点右侧「重试」再传一次）`;
-    else text = `全部传好了，共 ${ok} 个`;
-    els.uploadSummary.hidden = false;
-    els.uploadSummary.innerHTML = `<span>${text}</span><span class="us-bar"><i style="width:${pct}%"></i></span>`;
+  function setStatus(job, text, cls, width, extra) {
+    job.stage = text;
+    if (extra !== undefined) job.extra = extra;
+    if (typeof width === "number") job.progress = Math.max(0, Math.min(100, width));
+    updateJobDom(job);
+    refreshOverall();
   }
 
-  function postJson(path, body, onProgress, timeout, ui) {
+  function removeJob(job) {
+    const i = uploadJobs.indexOf(job);
+    if (i >= 0) uploadJobs.splice(i, 1);
+    job.row.remove();
+    updateEmptyState();
+    refreshOverall();
+  }
+
+  function clearFinishedJobs() {
+    for (let i = uploadJobs.length - 1; i >= 0; i--) {
+      const j = uploadJobs[i];
+      if (j.state === "ok" || j.state === "failed" || j.state === "cancelled") {
+        j.row.remove();
+        uploadJobs.splice(i, 1);
+      }
+    }
+    updateEmptyState();
+    refreshOverall();
+  }
+
+  function onJobAction(job) {
+    const st = job.state;
+    if (st === "queued" || st === "running") {
+      job.aborted = true;
+      if (job.xhr) { try { job.xhr.abort(); } catch {} }
+      if (st === "queued") {
+        job.state = "cancelled";
+        job.stage = "已取消";
+        job.progress = 0;
+        updateJobDom(job);
+        refreshOverall();
+      }
+      return;
+    }
+    if (st === "failed" || st === "cancelled") {
+      job.state = "queued";
+      job.progress = 0;
+      job.stage = "排队中";
+      job.extra = "";
+      job.error = "";
+      job.gz = false;
+      job.aborted = false;
+      updateJobDom(job);
+      refreshOverall();
+      pumpQueue();
+      return;
+    }
+    removeJob(job);
+  }
+
+  function cancelAllJobs() {
+    uploadJobs.forEach((j) => {
+      if (j.state === "running" || j.state === "queued") {
+        j.aborted = true;
+        if (j.xhr) { try { j.xhr.abort(); } catch {} }
+        if (j.state === "queued") {
+          j.state = "cancelled";
+          j.stage = "已取消";
+          j.progress = 0;
+          updateJobDom(j);
+        }
+      }
+    });
+    refreshOverall();
+  }
+
+  /* ---------- 总进度 / 速度 / 胶囊 ---------- */
+
+  function refreshOverall() {
+    const total = uploadJobs.length;
+    updateEmptyState();
+    if (!total) {
+      els.uploadRingFg.style.strokeDashoffset = String(RING_CIRC);
+      els.uploadRingText.textContent = "0%";
+      els.uploadMini.hidden = true;
+      return;
+    }
+
+    let sumPct = 0;
+    let loadedBytes = 0;
+    let totalBytes = 0;
+    let ok = 0, failed = 0, cancelled = 0, running = 0, queued = 0;
+    for (const j of uploadJobs) {
+      const size = (j.file && j.file.size) || 0;
+      totalBytes += size;
+      loadedBytes += (j.progress / 100) * size;
+      if (j.state === "ok") { ok += 1; sumPct += 100; }
+      else if (j.state === "failed") { failed += 1; sumPct += j.progress || 0; }
+      else if (j.state === "cancelled") { cancelled += 1; sumPct += j.progress || 0; }
+      else if (j.state === "running") { running += 1; sumPct += j.progress || 0; }
+      else { queued += 1; sumPct += j.progress || 0; }
+    }
+    const active = running > 0 || queued > 0;
+    const pct = Math.round(sumPct / total);
+    const finished = ok + failed + cancelled;
+
+    // 速度采样：只保留最近 3 秒
+    const now = Date.now();
+    if (active) {
+      speedSamples.push({ t: now, b: loadedBytes });
+      while (speedSamples.length > 2 && now - speedSamples[0].t > 3000) speedSamples.shift();
+    } else {
+      speedSamples.length = 0;
+    }
+    let speed = 0;
+    if (active && speedSamples.length >= 2) {
+      const dt = (speedSamples[speedSamples.length - 1].t - speedSamples[0].t) / 1000;
+      const db = speedSamples[speedSamples.length - 1].b - speedSamples[0].b;
+      if (dt > 0.15 && db > 0) speed = db / dt;
+    }
+
+    els.uploadRingFg.style.strokeDashoffset = String(RING_CIRC * (1 - pct / 100));
+    els.uploadRingText.textContent = pct + "%";
+    els.uploadBatchCount.textContent = `${finished} / ${total}`;
+    els.uploadDoneCount.textContent = String(ok);
+    els.uploadListCount.textContent = active ? `共 ${total} 个` : `共 ${total} 个 · 成功 ${ok}`;
+
+    let stat;
+    if (active) stat = running ? "正在上传" : "准备上传";
+    else if (ok === total) stat = "全部传好了";
+    else if (failed && ok) stat = "部分完成";
+    else if (failed) stat = "上传失败";
+    else if (cancelled) stat = "已取消";
+    else stat = "准备上传";
+    els.uploadStatText.textContent = stat;
+
+    if (active) {
+      els.uploadSpeed.textContent = speed > 0 ? fmtSpeed(speed) : "—";
+      const remain = Math.max(0, totalBytes - loadedBytes);
+      els.uploadEta.textContent = speed > 0 ? fmtEta(remain / speed) : "—";
+    } else {
+      els.uploadSpeed.textContent = "—";
+      els.uploadEta.textContent = ok === total ? "已完成" : "—";
+    }
+
+    els.uploadCancelAll.hidden = !active;
+    els.uploadClearDone.hidden = finished === 0 || active;
+    els.uploadDoneBtn.textContent = active ? "后台继续" : "完成";
+    els.uploadClose.title = active ? "收起，后台上传" : "关闭";
+
+    refreshMini(pct, total, active);
+  }
+
+  function refreshMini(pct, total, active) {
+    if (pct === undefined) {
+      total = uploadJobs.length;
+      const sum = uploadJobs.reduce((a, j) => a + (j.state === "ok" ? 100 : j.progress || 0), 0);
+      pct = total ? Math.round(sum / total) : 0;
+      active = hasActiveJobs();
+    }
+    if (!active || !els.uploadModal.hidden) {
+      els.uploadMini.hidden = true;
+      return;
+    }
+    const okCount = uploadJobs.filter((j) => j.state === "ok").length;
+    const runningIdx = uploadJobs.findIndex((j) => j.state === "running");
+    const cur = runningIdx >= 0 ? runningIdx + 1 : Math.min(okCount + 1, total);
+    els.uploadMiniText.textContent = `第 ${cur}/${total} 个 · ${pct}%`;
+    els.uploadMini.hidden = false;
+  }
+
+  /* ---------- 网络请求 ---------- */
+
+  function postJson(path, body, onProgress, timeout, job) {
     return new Promise((resolve, reject) => {
-      if (ui && ui.aborted) return reject(Object.assign(new Error("已取消"), { cancelled: true }));
+      if (job && job.aborted) return reject(Object.assign(new Error("已取消"), { cancelled: true }));
       const xhr = new XMLHttpRequest();
-      if (ui) ui.xhr = xhr;
+      if (job) job.xhr = xhr;
       xhr.open("POST", apiUrl(path), true);
       xhr.setRequestHeader("Content-Type", "application/json");
       xhr.setRequestHeader("Authorization", "Bearer " + state.token);
@@ -910,77 +1175,73 @@
         if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total);
       };
       xhr.onload = () => {
-        if (ui) ui.xhr = null;
+        if (job) job.xhr = null;
         let data = {};
         try { data = JSON.parse(xhr.responseText || "{}"); } catch {}
         if (xhr.status >= 200 && xhr.status < 300 && data.ok) resolve(data);
         else reject(Object.assign(new Error(data.error || `上传失败（${xhr.status}）`), { status: xhr.status }));
       };
-      xhr.onerror = () => { if (ui) ui.xhr = null; reject(new Error("网络断了，上传没成功")); };
-      xhr.ontimeout = () => { if (ui) ui.xhr = null; reject(new Error("上传超时，重试一下")); };
-      xhr.onabort = () => { if (ui) ui.xhr = null; reject(Object.assign(new Error("已取消"), { cancelled: true })); };
+      xhr.onerror = () => { if (job) job.xhr = null; reject(new Error("网络断了，上传没成功")); };
+      xhr.ontimeout = () => { if (job) job.xhr = null; reject(new Error("上传超时，重试一下")); };
+      xhr.onabort = () => { if (job) job.xhr = null; reject(Object.assign(new Error("已取消"), { cancelled: true })); };
       xhr.timeout = timeout || 180000;
       xhr.send(JSON.stringify(body));
     });
   }
 
-  async function uploadOne(file, ui) {
-    if (file.size > state.maxMB * 1024 * 1024) {
-      setStatus(ui, `${state.maxMB}MB 上限`, "err", 0);
-      return { ok: false, error: `${file.name} 太大，单文件不能超过 ${state.maxMB} MB` };
-    }
-
-    setStatus(ui, "读取", "", 5);
+  async function uploadOne(file, job) {
+    setStatus(job, "读取中", "", 3);
     let raw;
     try {
-      raw = await readAsBuffer(file, (p) => setStatus(ui, "读取", "", 5 + p * 10));
+      raw = await readAsBuffer(file, (p) => setStatus(job, `读取 ${Math.round(p * 100)}%`, "", 3 + p * 11));
     } catch (err) {
-      setStatus(ui, "读取失败", "err", 0);
+      setStatus(job, "读取失败", "err", 0);
       return { ok: false, error: "文件读不出来，换个文件试试" };
     }
-    if (ui.aborted) return { ok: false, cancelled: true };
+    if (job.aborted) return { ok: false, cancelled: true };
 
-    setStatus(ui, "压缩中", "", 16);
+    setStatus(job, "压缩中", "", 16);
     const packed = await maybeGzip(raw);
     const bytes = packed.bytes;
     const gz = packed.gz;
     const type = file.type || "application/octet-stream";
     // 只有开关打开才带简介 / 介绍，后端没升级前多传字段没意义
     const metaBody = INTRO_ON
-      ? { summary: (ui.meta && ui.meta.summary) || "", intro: (ui.meta && ui.meta.intro) || "" }
+      ? { summary: (job.meta && job.meta.summary) || "", intro: (job.meta && job.meta.intro) || "" }
       : {};
 
     try {
       let record;
       if (bytes.length <= SINGLE_MAX) {
         const b64 = bytesToBase64(bytes);
-        setStatus(ui, "上传", "", 25);
+        setStatus(job, "上传中", "", 25);
         const data = await postJson(
           "/upload",
           { name: file.name, category: categoryOf(file.name), data: b64, gz, origSize: file.size, type, ...metaBody },
-          (p) => setStatus(ui, "上传", "", 25 + p * 70),
+          (p) => setStatus(job, "上传中", "", 25 + p * 70),
           180000,
-          ui,
+          job,
         );
         record = data.file;
       } else {
         const id = newUploadId();
         const total = Math.ceil(bytes.length / CHUNK_BYTES);
         for (let i = 0; i < total; i++) {
-          if (ui.aborted) return { ok: false, cancelled: true };
+          if (job.aborted) return { ok: false, cancelled: true };
           const slice = bytes.subarray(i * CHUNK_BYTES, Math.min((i + 1) * CHUNK_BYTES, bytes.length));
           const b64 = bytesToBase64(slice);
           const base = 20 + (i / total) * 70;
-          setStatus(ui, `上传 ${i + 1}/${total}`, "", base);
+          const stage = `上传中 · 第 ${i + 1}/${total} 片`;
+          setStatus(job, stage, "", base, `${total} 片`);
           await postJson(
             "/upload/part",
             { id, index: i, total, data: b64 },
-            (p) => setStatus(ui, `上传 ${i + 1}/${total}`, "", base + (p * 70) / total),
+            (p) => setStatus(job, stage, "", base + (p * 70) / total, `${total} 片`),
             180000,
-            ui,
+            job,
           );
         }
-        setStatus(ui, "合并", "", 92);
+        setStatus(job, "合并分片", "", 92);
         const data = await postJson("/upload/complete", {
           id,
           name: file.name,
@@ -990,39 +1251,37 @@
           gz,
           type,
           ...metaBody,
-        }, null, 180000, ui);
+        }, null, 180000, job);
         record = data.file;
       }
-      setStatus(ui, gz ? "完成·已压缩" : "完成", "ok", 100);
       return { ok: true, file: record, gz };
     } catch (err) {
       if (err && err.cancelled) return { ok: false, cancelled: true };
       if (err.status === 401) {
         logout();
-        setStatus(ui, "登录过期", "err", 0);
         return { ok: false, error: "登录状态过期了，重新登录一下" };
       }
-      setStatus(ui, "失败", "err", 0);
       return { ok: false, error: err.message || "上传失败" };
     }
   }
 
-  async function runJob(ui) {
-    ui.aborted = false;
-    ui.state = "running";
-    ui.ico.textContent = "⏳";
-    ui.act.textContent = "×";
-    ui.act.title = "取消上传";
-    ui.row.classList.remove("failed", "done");
-    setStatus(ui, "排队", "", 0);
-    refreshSummary();
-    const r = await uploadOne(ui.file, ui);
+  async function runJob(job) {
+    job.aborted = false;
+    job.state = "running";
+    job.progress = 0;
+    job.stage = "准备中";
+    job.extra = "";
+    updateJobDom(job);
+    refreshOverall();
+
+    const r = await uploadOne(job.file, job);
     if (r.ok) {
-      ui.state = "ok";
-      ui.ico.textContent = "✅";
-      ui.act.textContent = "×";
-      ui.act.title = "移除记录";
-      ui.row.classList.add("done");
+      job.state = "ok";
+      job.progress = 100;
+      job.stage = r.gz ? "完成 · 已 gzip 压缩" : "完成";
+      job.extra = r.gz ? "省流上传" : "";
+      job.gz = !!r.gz;
+      updateJobDom(job);
       if (r.file) {
         state.files = state.files.filter((x) => x.id !== r.file.id);
         state.files.unshift(r.file);
@@ -1030,71 +1289,45 @@
       renderGrid();
       renderHero();
       renderChips();
-      refreshSummary();
+      batchOk += 1;
+      refreshOverall();
       return true;
     }
     if (r.cancelled) {
-      ui.state = "cancelled";
-      ui.ico.textContent = "⛔";
-      ui.act.textContent = "重试";
-      ui.act.title = "重新上传";
-      setStatus(ui, "已取消", "err", 0);
-      refreshSummary();
+      job.state = "cancelled";
+      job.stage = "已取消";
+      job.progress = 0;
+      job.extra = "";
+      updateJobDom(job);
+      refreshOverall();
       return false;
     }
-    ui.state = "failed";
-    ui.ico.textContent = "❌";
-    ui.act.textContent = "重试";
-    ui.act.title = "重试";
-    ui.row.classList.add("failed");
-    refreshSummary();
-    return { error: r.error };
+    job.state = "failed";
+    job.stage = r.error || "上传失败";
+    job.extra = "";
+    updateJobDom(job);
+    refreshOverall();
+    batchErrors.push(r.error || "上传失败");
+    return false;
   }
 
-  let uploading = false;
-
-  async function handleFiles(fileList) {
-    const files = Array.from(fileList || []);
-    if (!files.length) return;
-    if (!ensureLoggedIn()) return;
-    if (!state.backendOk) {
-      toast("上传接口还没接上，先看 README 部署一次", "err");
-      return;
+  async function pumpQueue() {
+    if (pumping) return;
+    if (!uploadJobs.some((j) => j.state === "queued")) return;
+    pumping = true;
+    batchOk = 0;
+    batchErrors = [];
+    speedSamples.length = 0;
+    while (true) {
+      const next = uploadJobs.find((j) => j.state === "queued");
+      if (!next) break;
+      await runJob(next);
     }
+    pumping = false;
+    refreshOverall();
 
-    els.uploadPanel.hidden = false;
-    els.uploadPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
-
-    // 上一批已经全部结束的话，清掉旧记录再开始新的一批
-    if (!uploading) {
-      uploadJobs.length = 0;
-      els.uploadQueue.innerHTML = "";
-      els.uploadSummary.hidden = true;
-    }
-    uploading = true;
-
-    const oversize = files.filter((f) => f.size > state.maxMB * 1024 * 1024);
-    if (oversize.length) toast(`有 ${oversize.length} 个文件超过 ${state.maxMB}MB，已跳过`, "err");
-
-    let okCount = 0;
-    let failCount = 0;
-    const errors = [];
-    const batchMeta = INTRO_ON
-      ? { summary: (els.summaryInput && els.summaryInput.value.trim()) || "", intro: (els.introInput && els.introInput.value) || "" }
-      : { summary: "", intro: "" };
-
-    for (const file of files) {
-      const ui = queueItem(file, batchMeta);
-      uploadJobs.push(ui);
-      refreshSummary();
-      const r = await runJob(ui);
-      if (r === true) okCount += 1;
-      else if (r && r.error) { failCount += 1; errors.push(r.error); }
-    }
-    uploading = false;
-
-    if (okCount) {
-      toast(`传好了 ${okCount} 个`, "ok");
+    if (batchOk) {
+      toast(`传好了 ${batchOk} 个`, "ok");
       // 传完清空简介/介绍，免得下一批误带上
       if (INTRO_ON) {
         if (els.summaryInput) els.summaryInput.value = "";
@@ -1103,8 +1336,56 @@
         if (els.introPreviewBtn) els.introPreviewBtn.textContent = "预览介绍";
       }
     }
-    if (errors.length) toast(errors[0], "err");
-    els.fileInput.value = "";
+    if (batchErrors.length) toast(batchErrors[0], "err");
+    // 后台传完后再通知一次（此时弹窗可能收起了）
+    if (batchOk || batchErrors.length) {
+      const lastOk = batchOk;
+      setTimeout(() => {
+        if (!hasActiveJobs() && els.uploadModal.hidden) {
+          els.uploadMini.hidden = true;
+          if (lastOk && !batchErrors.length) toast(`后台上传完成，共 ${lastOk} 个`, "ok");
+        }
+      }, 50);
+    }
+  }
+
+  async function handleFiles(fileList) {
+    const files = Array.from(fileList || []);
+    if (els.fileInput) els.fileInput.value = "";
+    if (!files.length) return;
+    if (!ensureLoggedIn()) return;
+    if (!state.backendOk) {
+      toast("上传接口还没接上，先看 README 部署一次", "err");
+      return;
+    }
+
+    els.uploadModal.hidden = false;
+    const batchMeta = INTRO_ON
+      ? { summary: (els.summaryInput && els.summaryInput.value.trim()) || "", intro: (els.introInput && els.introInput.value) || "" }
+      : { summary: "", intro: "" };
+    const limit = state.maxMB * 1024 * 1024;
+    let over = 0;
+
+    for (const file of files) {
+      const job = createJob(file, batchMeta);
+      uploadJobs.push(job);
+      if (file.size > limit) {
+        over += 1;
+        job.state = "failed";
+        job.stage = `超过 ${state.maxMB} MB 上限，已跳过`;
+        job.progress = 0;
+        updateJobDom(job);
+      } else if (file.size === 0) {
+        job.state = "failed";
+        job.stage = "空文件，已跳过";
+        job.progress = 0;
+        updateJobDom(job);
+      }
+    }
+    if (over) toast(`有 ${over} 个文件超过 ${state.maxMB}MB，已跳过`, "err");
+    updateEmptyState();
+    refreshOverall();
+    if (hasActiveJobs()) pumpQueue();
   }
 
   function deleteFile(id) {
@@ -1154,10 +1435,23 @@
       toast("刷新好了");
     });
 
-    els.uploadBtn.addEventListener("click", toggleUploadPanel);
+    els.uploadBtn.addEventListener("click", openUpload);
 
-    els.dropZone.addEventListener("click", () => els.fileInput.click());
+    // 上传中心：拖拽区 / 选择文件 / 底部按钮 / 背景点击
+    els.uploadDrop.addEventListener("click", () => els.fileInput.click());
+    els.uploadDrop.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); els.fileInput.click(); }
+    });
     els.fileInput.addEventListener("change", (e) => handleFiles(e.target.files));
+    els.uploadAddBtn.addEventListener("click", () => els.fileInput.click());
+    els.uploadDoneBtn.addEventListener("click", closeUpload);
+    els.uploadClose.addEventListener("click", closeUpload);
+    els.uploadMini.addEventListener("click", openUpload);
+    els.uploadCancelAll.addEventListener("click", cancelAllJobs);
+    els.uploadClearDone.addEventListener("click", clearFinishedJobs);
+    els.uploadModal.addEventListener("click", (e) => {
+      if (e.target && e.target.dataset && e.target.dataset.uploadMin) closeUpload();
+    });
 
     // 全页面拖拽：文件拖到窗口任意位置都能传
     const hasFiles = (e) => {
@@ -1176,15 +1470,15 @@
       if (!hasFiles(e)) return;
       e.preventDefault();
       e.dataTransfer.dropEffect = "copy";
-      const overZone = els.dropZone && els.dropZone.contains(e.target);
-      els.dropZone.classList.toggle("dragover", overZone);
+      const overZone = els.uploadDrop && els.uploadDrop.contains(e.target);
+      els.uploadDrop.classList.toggle("dragover", overZone);
     });
     window.addEventListener("dragleave", (e) => {
       if (!hasFiles(e)) return;
       dragDepth = Math.max(0, dragDepth - 1);
       if (dragDepth === 0) {
         els.dropOverlay.hidden = true;
-        els.dropZone.classList.remove("dragover");
+        els.uploadDrop.classList.remove("dragover");
       }
     });
     window.addEventListener("drop", (e) => {
@@ -1192,7 +1486,7 @@
       e.preventDefault();
       dragDepth = 0;
       els.dropOverlay.hidden = true;
-      els.dropZone.classList.remove("dragover");
+      els.uploadDrop.classList.remove("dragover");
       if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
         handleFiles(e.dataTransfer.files);
       }
@@ -1326,8 +1620,11 @@
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && !els.lightbox.hidden) { closeLightbox(); return; }
       if (e.key === "Escape" && !els.detailModal.hidden) { closeDetail(); return; }
+      if (e.key === "Escape" && !els.uploadModal.hidden) { closeUpload(); return; }
       if (e.key === "Escape" && !els.authModal.hidden) closeAuth();
-      if (e.key === "/" && document.activeElement !== els.search) {
+      const ae = document.activeElement;
+      const typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName || "");
+      if (e.key === "/" && !typing && els.uploadModal.hidden && ae !== els.search) {
         e.preventDefault();
         els.search.focus();
       }
