@@ -1,16 +1,6 @@
 {
   "files": [
     {
-      "id": "umxu4q1xx4754738b17f4",
-      "name": "上传中心大文件测试.bin",
-      "parts": 2,
-      "size": 4718592,
-      "category": "other",
-      "uploader": "__smoke_test__",
-      "time": 1797667354144,
-      "type": "application/octet-stream"
-    },
-    {
       "id": "mxu4pqa80c2c94",
       "name": "上传中心测试.txt",
       "stored": "mxu4pqa80c2c94__上传中心测试.txt",
