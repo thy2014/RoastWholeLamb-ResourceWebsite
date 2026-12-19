@@ -64,6 +64,21 @@
       <p class="drop-tip">也可以把文件拖到页面任意位置，或者直接 Ctrl+V 粘贴</p>
       <input id="fileInput" type="file" multiple hidden />
     </div>
+    <div class="upload-meta">
+      <label class="meta-field">
+        <span>简介 <em>显示在文件卡片上，一句话就够</em></span>
+        <input id="summaryInput" type="text" maxlength="120" placeholder="比如：XX 游戏整合包，解压就能玩 / 高清壁纸合集" autocomplete="off" />
+      </label>
+      <label class="meta-field">
+        <span>介绍 <em>点开文件卡片时弹出，支持 Markdown，会存成 .md 文件</em></span>
+        <textarea id="introInput" rows="4" placeholder="详细写怎么用、注意什么…&#10;&#10;可以放链接：[官网](https://example.com)&#10;也可以放图片：![截图](https://example.com/a.png)"></textarea>
+      </label>
+      <div class="meta-row">
+        <span class="meta-hint">这一批上传的文件共用这份简介和介绍，不填也行</span>
+        <button type="button" class="btn btn-ghost meta-preview-btn" id="introPreviewBtn">预览介绍</button>
+      </div>
+      <div id="introPreview" class="md-body intro-preview" hidden></div>
+    </div>
     <div id="uploadSummary" class="upload-summary" hidden></div>
     <div id="uploadQueue" class="upload-queue"></div>
   </section>
@@ -126,6 +141,15 @@
     <div class="drop-overlay-icon">📥</div>
     <strong>松手就上传</strong>
     <span>文件会存进云端，传完别人就能下</span>
+  </div>
+</div>
+
+<div id="detailModal" class="modal detail-modal" hidden>
+  <div class="modal-backdrop" data-detail-close="1"></div>
+  <div class="modal-card detail-card" role="dialog" aria-modal="true" aria-label="资源介绍">
+    <button class="modal-close" data-detail-close="1" aria-label="关闭">×</button>
+    <div id="detailHead" class="detail-head"></div>
+    <div id="detailBody" class="md-body detail-body"></div>
   </div>
 </div>
 
