@@ -21,6 +21,8 @@ const INDEX_PATH = "data/index.json";
 const ACCOUNTS_PATH = "data/accounts.json";
 const FILES_DIR = "files";
 const PARTS_DIR = "files/.parts";
+// 资源介绍（Markdown）存成 .md 文件，和主文件分开放在隐藏目录里
+const INTRO_DIR = "files/.intros";
 const DEFAULT_REPO = "thy2014/RoastWholeLamb-ResourceWebsite";
 // 大文件分片上传：每片原始大小 3MB，base64 后约 4MB，留在 Netlify 6MB 请求体限制以内
 const CHUNK_BYTES = 3 * 1024 * 1024;
@@ -285,7 +287,7 @@ function maxBytes(env) {
 
 function safeName(name) {
   const cleaned = String(name || "file")
-    .replace(/[\\/:*?\"<>|\r\n\t]/g, "_")
+    .replace(/[\\/:*?"<>|\r\n\t]/g, "_")
     .replace(/^\.+/, "")
     .trim();
   const cut = cleaned.length > 90 ? cleaned.slice(cleaned.length - 90) : cleaned;
@@ -321,6 +323,44 @@ function b64ByteLen(b64) {
 function cleanCategory(v) {
   const ok = ["software", "game", "doc", "image", "media", "other"];
   return ok.indexOf(v) >= 0 ? v : "other";
+}
+
+/** 简介：一行短文字，显示在文件卡片上 */
+function cleanSummary(v) {
+  return String(v == null ? "" : v)
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 200);
+}
+
+/** 介绍：Markdown 原文，保存为 .md 文件 */
+function cleanIntro(v) {
+  return String(v == null ? "" : v)
+    .replace(/\r\n?/g, "\n")
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "")
+    .slice(0, 50000)
+    .trim();
+}
+
+function introPath(id) {
+  return `${INTRO_DIR}/${id}.md`;
+}
+
+/** 把简介/介绍写进记录，并把介绍存成 .md；返回 false 表示没写介绍文件 */
+async function writeIntro(env, id, body, message) {
+  const summary = cleanSummary(body && body.summary);
+  const intro = cleanIntro(body && body.intro);
+  if (!intro) return { summary, intro: false };
+  await ghPut(env, introPath(id), utf8ToB64(intro + "\n"), message);
+  return { summary, intro: true };
+}
+
+async function removeIntro(env, id, name) {
+  try {
+    const st = await ghStat(env, introPath(id));
+    if (st) await ghDelete(env, introPath(id), st.sha, `删除 ${name} 的介绍`);
+  } catch {}
 }
 
 /* ---------------- 接口实现 ---------------- */
@@ -422,6 +462,24 @@ async function handleUpload(env, body, username) {
   }
   if (body.type) record.type = String(body.type).slice(0, 100);
 
+  // 简介 + 介绍（介绍另存为 files/.intros/<id>.md）
+  let introMeta = { summary: "", intro: false };
+  try {
+    introMeta = await writeIntro(env, id, body, `写入 ${name} 的介绍`);
+    if (introMeta.summary) record.summary = introMeta.summary;
+    if (introMeta.intro) {
+      record.intro = true;
+      record.introPath = introPath(id);
+    }
+  } catch (err) {
+    try { await removeIntro(env, id, name); } catch {}
+    try {
+      const f = await ghGet(env, `${FILES_DIR}/${stored}`);
+      if (f) await ghDelete(env, `${FILES_DIR}/${stored}`, f.sha, `回滚 ${name}`);
+    } catch {}
+    throw err;
+  }
+
   try {
     await mutateJson(
       env,
@@ -440,6 +498,7 @@ async function handleUpload(env, body, username) {
       const f = await ghGet(env, `${FILES_DIR}/${stored}`);
       if (f) await ghDelete(env, `${FILES_DIR}/${stored}`, f.sha, `回滚 ${name}`);
     } catch {}
+    await removeIntro(env, id, name);
     throw err;
   }
 
@@ -511,6 +570,19 @@ async function handleUploadComplete(env, body, username) {
   }
   if (body.type) record.type = String(body.type).slice(0, 100);
 
+  // 简介 + 介绍（介绍另存为 files/.intros/<id>.md）
+  try {
+    const introMeta = await writeIntro(env, id, body, `写入 ${name} 的介绍`);
+    if (introMeta.summary) record.summary = introMeta.summary;
+    if (introMeta.intro) {
+      record.intro = true;
+      record.introPath = introPath(id);
+    }
+  } catch (err) {
+    await removeIntro(env, id, name);
+    throw err;
+  }
+
   try {
     await mutateJson(
       env,
@@ -555,6 +627,8 @@ async function handleDelete(env, id, username) {
     },
     `移除 ${target.name}`,
   );
+
+  if (target.intro) await removeIntro(env, target.id, target.name);
 
   if (target.parts) {
     for (let i = 0; i < target.parts; i++) {
@@ -705,6 +779,18 @@ export async function route(request, env) {
     const username = await verifyToken(env, bearer(request));
     if (!username) return fail("请先登录再上传", 401, env);
     return handleUploadComplete(env, await request.json().catch(() => ({})), username);
+  }
+
+  const introMatch = /^\/api\/intro\/([^/]+)$/.exec(path);
+  if (introMatch && request.method === "GET") {
+    const id = decodeURIComponent(introMatch[1]);
+    const { data } = await readJson(env, INDEX_PATH, { files: [] });
+    const target = (data.files || []).find((f) => f.id === id);
+    if (!target) return fail("资源不存在", 404, env);
+    if (!target.intro) return json({ ok: true, md: "", summary: target.summary || "" }, 200, env);
+    const file = await ghGet(env, introPath(id));
+    if (!file) return json({ ok: true, md: "", summary: target.summary || "" }, 200, env);
+    return json({ ok: true, md: file.text, summary: target.summary || "" }, 200, env);
   }
 
   const dl = /^\/api\/download\/([^/]+)$/.exec(path);
