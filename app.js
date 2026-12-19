@@ -1131,15 +1131,16 @@
     raf = requestAnimationFrame(frame);
   }
 
-  function init() {
+  async function init() {
     if (CFG.siteName) document.title = CFG.siteName;
     restoreSession();
     bind();
     renderAuth();
     renderChips();
-    loadList();
-    checkBackend();
     initEmbers();
+    // 先探测后端再拉列表：否则 backendOk 还是 false，会退回静态索引导致列表为空
+    await checkBackend();
+    await loadList();
   }
 
   if (document.readyState === "loading") {
