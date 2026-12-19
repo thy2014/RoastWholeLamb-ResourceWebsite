@@ -11,6 +11,11 @@ window.SITE_CONFIG = {
    */
   apiBase: "https://roastwholelamb-resourcewebsite.netlify.app",
 
+  // 简介 / 介绍（Markdown）功能开关。
+  // 后端 Netlify 重新部署、/api/intro/:id 上线之后改成 true，上传区会重新出现「简介」「介绍」，
+  // 点卡片也会重新弹出详情窗口。现在是 false：相关代码都留着，只是不启用，上传照常。
+  introEnabled: false,
+
   // 单文件上限（MB）。后端 MAX_FILE_MB 也要设成一样，两边保持一致。
   maxFileMB: 20,
 

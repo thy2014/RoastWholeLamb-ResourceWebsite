@@ -3,6 +3,9 @@
    简介 / 介绍（Markdown）
    ========================================================= */
 
+/* hidden 属性优先于下面的 display:flex，开关关闭（introEnabled:false）时整个输入区不显示 */
+.upload-meta[hidden] { display: none; }
+
 /* 上传面板里的简介、介绍输入区 */
 .upload-meta {
   margin-top: 12px;

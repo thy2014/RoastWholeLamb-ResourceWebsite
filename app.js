@@ -6,6 +6,8 @@
   const REPO = CFG.repo || {};
   const LS_TOKEN = "lamb_token";
   const LS_USER = "lamb_user";
+  // 简介 / 介绍功能开关（config.js 的 introEnabled），后端 /api/intro 上线前先关着
+  const INTRO_ON = CFG.introEnabled === true;
 
   const state = {
     files: [],
@@ -285,7 +287,7 @@
       const picked = state.selected.has(f.id);
       const isImage = /^image\//i.test(String(f.type || "")) || ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"].indexOf(extOf(f.name)) >= 0;
       return `
-      <article class="file-card detailable${picked ? " picked" : ""}" style="--i:${Math.min(i, 18)}" data-id="${esc(f.id)}" title="${f.summary || f.intro ? "点开看简介和介绍" : "点开看文件信息"}">
+      <article class="file-card${INTRO_ON ? " detailable" : ""}${picked ? " picked" : ""}" style="--i:${Math.min(i, 18)}" data-id="${esc(f.id)}"${INTRO_ON ? ` title="${f.summary || f.intro ? "点开看简介和介绍" : "点开看文件信息"}"` : ""}>
         <button class="pick${picked ? " on" : ""}" data-pick="${esc(f.id)}" title="${picked ? "取消选择" : "选择"}">${picked ? "✓" : ""}</button>
         ${canDelete ? `<button class="card-del" data-del="${esc(f.id)}" title="删除">×</button>` : ""}
         <div class="file-head">
@@ -301,8 +303,8 @@
             </div>
           </div>
         </div>
-        ${f.summary ? `<div class="file-summary" title="${esc(f.summary)}">${esc(f.summary)}</div>` : ""}
-        ${!f.summary && f.intro ? `<div class="file-summary file-summary-hint">📖 有介绍，点开卡片看看</div>` : ""}
+        ${INTRO_ON && f.summary ? `<div class="file-summary" title="${esc(f.summary)}">${esc(f.summary)}</div>` : ""}
+        ${INTRO_ON && !f.summary && f.intro ? `<div class="file-summary file-summary-hint">📖 有介绍，点开卡片看看</div>` : ""}
         <div class="file-foot">
           <span class="file-tag">${catLabel}</span>
           <div class="file-actions">
@@ -646,6 +648,7 @@
     els.detailBody.innerHTML = md.trim()
       ? renderMarkdown(md)
       : `<p class="md-empty">作者没写详细介绍。</p>`;
+    // 正文里的图片也走 blob 预览（接口带 attachment 头）
     Array.from(els.detailBody.querySelectorAll("img.md-img")).forEach((img) => {
       img.addEventListener("error", () => { img.classList.add("md-img-broken"); img.alt = (img.alt || "图片") + "（加载失败）"; }, { once: true });
     });
@@ -942,6 +945,10 @@
     const bytes = packed.bytes;
     const gz = packed.gz;
     const type = file.type || "application/octet-stream";
+    // 只有开关打开才带简介 / 介绍，后端没升级前多传字段没意义
+    const metaBody = INTRO_ON
+      ? { summary: (ui.meta && ui.meta.summary) || "", intro: (ui.meta && ui.meta.intro) || "" }
+      : {};
 
     try {
       let record;
@@ -950,7 +957,7 @@
         setStatus(ui, "上传", "", 25);
         const data = await postJson(
           "/upload",
-          { name: file.name, category: categoryOf(file.name), data: b64, gz, origSize: file.size, type, summary: (ui.meta && ui.meta.summary) || "", intro: (ui.meta && ui.meta.intro) || "" },
+          { name: file.name, category: categoryOf(file.name), data: b64, gz, origSize: file.size, type, ...metaBody },
           (p) => setStatus(ui, "上传", "", 25 + p * 70),
           180000,
           ui,
@@ -982,8 +989,7 @@
           size: file.size,
           gz,
           type,
-          summary: (ui.meta && ui.meta.summary) || "",
-          intro: (ui.meta && ui.meta.intro) || "",
+          ...metaBody,
         }, null, 180000, ui);
         record = data.file;
       }
@@ -1073,10 +1079,9 @@
     let okCount = 0;
     let failCount = 0;
     const errors = [];
-    const batchMeta = {
-      summary: (els.summaryInput && els.summaryInput.value.trim()) || "",
-      intro: (els.introInput && els.introInput.value) || "",
-    };
+    const batchMeta = INTRO_ON
+      ? { summary: (els.summaryInput && els.summaryInput.value.trim()) || "", intro: (els.introInput && els.introInput.value) || "" }
+      : { summary: "", intro: "" };
 
     for (const file of files) {
       const ui = queueItem(file, batchMeta);
@@ -1091,10 +1096,12 @@
     if (okCount) {
       toast(`传好了 ${okCount} 个`, "ok");
       // 传完清空简介/介绍，免得下一批误带上
-      if (els.summaryInput) els.summaryInput.value = "";
-      if (els.introInput) els.introInput.value = "";
-      if (els.introPreview) { els.introPreview.hidden = true; els.introPreview.innerHTML = ""; }
-      if (els.introPreviewBtn) els.introPreviewBtn.textContent = "预览介绍";
+      if (INTRO_ON) {
+        if (els.summaryInput) els.summaryInput.value = "";
+        if (els.introInput) els.introInput.value = "";
+        if (els.introPreview) { els.introPreview.hidden = true; els.introPreview.innerHTML = ""; }
+        if (els.introPreviewBtn) els.introPreviewBtn.textContent = "预览介绍";
+      }
     }
     if (errors.length) toast(errors[0], "err");
     els.fileInput.value = "";
@@ -1245,8 +1252,8 @@
         if (f) fetchDownload(f, dl);
         return;
       }
-      // 点卡片空白处：弹出简介 + 介绍
-      const card = e.target.closest(".file-card");
+      // 点卡片空白处：弹出简介 + 介绍（开关关着时不弹）
+      const card = INTRO_ON ? e.target.closest(".file-card") : null;
       if (card) {
         const f = state.files.find((x) => x.id === card.dataset.id);
         if (f) openDetail(f);
@@ -1406,10 +1413,17 @@
     raf = requestAnimationFrame(frame);
   }
 
+  // 开关关闭时把「简介」「介绍」输入区藏起来，代码保留，改 config.js 的 introEnabled 就恢复
+  function applyIntroSwitch() {
+    const meta = document.querySelector(".upload-meta");
+    if (meta) meta.hidden = !INTRO_ON;
+  }
+
   async function init() {
     if (CFG.siteName) document.title = CFG.siteName;
     restoreSession();
     bind();
+    applyIntroSwitch();
     renderAuth();
     renderChips();
     initEmbers();
