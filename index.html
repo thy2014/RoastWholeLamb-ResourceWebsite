@@ -61,8 +61,10 @@
       <div class="drop-icon">📦</div>
       <p class="drop-title">把文件拖进来，或者点这里选</p>
       <p class="drop-hint">单个文件最大 20 MB · 支持多选 · 传上去别人就能下</p>
+      <p class="drop-tip">也可以把文件拖到页面任意位置，或者直接 Ctrl+V 粘贴</p>
       <input id="fileInput" type="file" multiple hidden />
     </div>
+    <div id="uploadSummary" class="upload-summary" hidden></div>
     <div id="uploadQueue" class="upload-queue"></div>
   </section>
 
@@ -111,6 +113,26 @@
       <button type="button" id="switchMode" class="link-btn">注册一个</button>
     </p>
   </div>
+</div>
+
+<div id="selBar" class="sel-bar" hidden>
+  <span class="sel-count" id="selCount">已选 0 个</span>
+  <button type="button" class="sel-btn sel-dl" id="selDownload">批量下载</button>
+  <button type="button" class="sel-btn" id="selClear">取消选择</button>
+</div>
+
+<div id="dropOverlay" class="drop-overlay" hidden>
+  <div class="drop-overlay-card">
+    <div class="drop-overlay-icon">📥</div>
+    <strong>松手就上传</strong>
+    <span>文件会存进云端，传完别人就能下</span>
+  </div>
+</div>
+
+<div id="lightbox" class="lightbox" hidden>
+  <div class="lightbox-backdrop" data-lightbox-close="1"></div>
+  <img id="lightboxImg" alt="" />
+  <button class="lightbox-close" data-lightbox-close="1" aria-label="关闭">×</button>
 </div>
 
 <div id="toast" class="toast" hidden></div>
