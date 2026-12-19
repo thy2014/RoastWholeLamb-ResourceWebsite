@@ -166,7 +166,7 @@
       const data = await res.json();
       if (!data || data.ok !== true) throw new Error("未配置");
       if (Number(data.maxMB) > 0) state.maxMB = Number(data.maxMB);
-      setBackend(true, "上传已连通");
+      setBackend(true, "上传已连接");
     } catch (err) {
       setBackend(false, "上传未接入后端");
     }
@@ -260,12 +260,12 @@
       return;
     }
     els.empty.hidden = true;
-    els.grid.innerHTML = list.map((f) => {
+    els.grid.innerHTML = list.map((f, i) => {
       const cat = f.category || categoryOf(f.name);
       const catLabel = (CATEGORIES.find((c) => c.key === cat) || { label: "其他" }).label;
       const canDelete = state.user && (f.uploader === state.user || state.admin);
       return `
-      <article class="file-card">
+      <article class="file-card" style="--i:${Math.min(i, 18)}">
         ${canDelete ? `<button class="card-del" data-del="${esc(f.id)}" title="删除">×</button>` : ""}
         <div class="file-head">
           <div class="file-icon">${ICONS[cat] || "📦"}</div>
@@ -730,6 +730,85 @@
     });
   }
 
+  /* ---------------- 炭火粒子背景 ---------------- */
+  function initEmbers() {
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (document.getElementById("embers")) return;
+    const canvas = document.createElement("canvas");
+    canvas.id = "embers";
+    canvas.setAttribute("aria-hidden", "true");
+    document.body.prepend(canvas);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    let w = 0, h = 0, dpr = 1, raf = 0;
+    const parts = [];
+    const COUNT = 46;
+
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = window.innerWidth;
+      h = window.innerHeight;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function make(initial) {
+      return {
+        x: Math.random() * w,
+        y: initial ? Math.random() * h : h + 12,
+        r: 0.7 + Math.random() * 1.9,
+        vy: 0.18 + Math.random() * 0.42,
+        vx: (Math.random() - 0.5) * 0.28,
+        wob: Math.random() * Math.PI * 2,
+        wobS: 0.004 + Math.random() * 0.01,
+        a: 0.25 + Math.random() * 0.5,
+        hue: 16 + Math.random() * 26,
+      };
+    }
+
+    function frame() {
+      ctx.clearRect(0, 0, w, h);
+      ctx.globalCompositeOperation = "lighter";
+      for (let i = 0; i < parts.length; i++) {
+        const p = parts[i];
+        p.wob += p.wobS;
+        p.y -= p.vy;
+        p.x += p.vx + Math.sin(p.wob) * 0.35;
+        if (p.y < -20 || p.x < -30 || p.x > w + 30) {
+          parts[i] = make(false);
+          continue;
+        }
+        const fade = Math.min(1, p.y / (h * 0.25)) * Math.min(1, (h - p.y) / (h * 0.2) + 0.15);
+        const alpha = p.a * Math.max(0, Math.min(1, fade)) * (0.75 + 0.25 * Math.sin(p.wob * 3));
+        const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 5);
+        g.addColorStop(0, `hsla(${p.hue}, 100%, 68%, ${alpha})`);
+        g.addColorStop(0.35, `hsla(${p.hue}, 100%, 55%, ${alpha * 0.45})`);
+        g.addColorStop(1, `hsla(${p.hue}, 100%, 50%, 0)`);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r * 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalCompositeOperation = "source-over";
+      raf = requestAnimationFrame(frame);
+    }
+
+    resize();
+    for (let i = 0; i < COUNT; i++) parts.push(make(true));
+    window.addEventListener("resize", resize);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        cancelAnimationFrame(raf);
+      } else {
+        cancelAnimationFrame(raf);
+        raf = requestAnimationFrame(frame);
+      }
+    });
+    raf = requestAnimationFrame(frame);
+  }
+
   function init() {
     if (CFG.siteName) document.title = CFG.siteName;
     restoreSession();
@@ -738,6 +817,7 @@
     renderChips();
     loadList();
     checkBackend();
+    initEmbers();
   }
 
   if (document.readyState === "loading") {
