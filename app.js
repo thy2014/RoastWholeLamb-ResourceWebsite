@@ -434,15 +434,30 @@
     else toast("复制失败，手动复制：" + url, "err");
   }
 
-  function openLightbox(f) {
-    els.lightboxImg.src = downloadHref(f);
+  let lightboxUrl = null;
+  async function openLightbox(f) {
     els.lightboxImg.alt = f.name || "";
+    els.lightboxImg.removeAttribute("src");
     els.lightbox.hidden = false;
+    try {
+      // 下载接口带 attachment 响应头，<img> 直接引用加载不出来，先取成 blob 再预览
+      const res = await fetch(downloadHref(f));
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const blob = await res.blob();
+      if (els.lightbox.hidden) return;
+      if (lightboxUrl) URL.revokeObjectURL(lightboxUrl);
+      lightboxUrl = URL.createObjectURL(blob);
+      els.lightboxImg.src = lightboxUrl;
+    } catch (err) {
+      closeLightbox();
+      toast("图片预览加载失败", "err");
+    }
   }
 
   function closeLightbox() {
     els.lightbox.hidden = true;
     els.lightboxImg.removeAttribute("src");
+    if (lightboxUrl) { URL.revokeObjectURL(lightboxUrl); lightboxUrl = null; }
   }
 
   function renderSelBar() {
