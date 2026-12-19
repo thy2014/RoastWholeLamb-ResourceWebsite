@@ -19,6 +19,7 @@
     admin: false,
     maxMB: CFG.maxFileMB || 20,
     booted: false,
+    selected: new Set(),
   };
 
   const $ = (id) => document.getElementById(id);
@@ -34,6 +35,7 @@
     dropZone: $("dropZone"),
     fileInput: $("fileInput"),
     uploadQueue: $("uploadQueue"),
+    uploadSummary: $("uploadSummary"),
     grid: $("fileGrid"),
     empty: $("emptyState"),
     loading: $("loadingState"),
@@ -51,6 +53,13 @@
     switchText: $("switchText"),
     switchMode: $("switchMode"),
     toast: $("toast"),
+    selBar: $("selBar"),
+    selCount: $("selCount"),
+    selDownload: $("selDownload"),
+    selClear: $("selClear"),
+    dropOverlay: $("dropOverlay"),
+    lightbox: $("lightbox"),
+    lightboxImg: $("lightboxImg"),
   };
 
   const CATEGORIES = [
@@ -206,6 +215,8 @@
     }
 
     state.files = files;
+    const ids = new Set(files.map((f) => f.id));
+    Array.from(state.selected).forEach((id) => { if (!ids.has(id)) state.selected.delete(id); });
     state.booted = true;
     els.loading.hidden = true;
     render();
@@ -264,11 +275,14 @@
       const cat = f.category || categoryOf(f.name);
       const catLabel = (CATEGORIES.find((c) => c.key === cat) || { label: "其他" }).label;
       const canDelete = state.user && (f.uploader === state.user || state.admin);
+      const picked = state.selected.has(f.id);
+      const isImage = /^image\//i.test(String(f.type || "")) || ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"].indexOf(extOf(f.name)) >= 0;
       return `
-      <article class="file-card" style="--i:${Math.min(i, 18)}">
+      <article class="file-card${picked ? " picked" : ""}" style="--i:${Math.min(i, 18)}" data-id="${esc(f.id)}">
+        <button class="pick${picked ? " on" : ""}" data-pick="${esc(f.id)}" title="${picked ? "取消选择" : "选择"}">${picked ? "✓" : ""}</button>
         ${canDelete ? `<button class="card-del" data-del="${esc(f.id)}" title="删除">×</button>` : ""}
         <div class="file-head">
-          <div class="file-icon">${ICONS[cat] || "📦"}</div>
+          <div class="file-icon${isImage ? " previewable" : ""}"${isImage ? ` data-prev="${esc(f.id)}" title="点一下预览图片"` : ""}>${ICONS[cat] || "📦"}</div>
           <div class="file-meta">
             <div class="file-name" title="${esc(f.name)}">${esc(f.name)}</div>
             <div class="file-sub">
@@ -282,10 +296,15 @@
         </div>
         <div class="file-foot">
           <span class="file-tag">${catLabel}</span>
-          <a class="dl-btn" href="${downloadHref(f)}" data-dl="${esc(f.id)}">↓ 下载</a>
+          <div class="file-actions">
+            ${isImage ? `<button class="icon-btn" data-prev="${esc(f.id)}" title="预览图片">👁</button>` : ""}
+            <button class="icon-btn" data-copy="${esc(f.id)}" title="复制下载直链">🔗</button>
+            <a class="dl-btn" href="${downloadHref(f)}" data-dl="${esc(f.id)}">↓ 下载</a>
+          </div>
         </div>
       </article>`;
     }).join("");
+    renderSelBar();
   }
 
   function renderHero() {
@@ -327,6 +346,124 @@
     renderHero();
     renderAuth();
     renderDropHint();
+  }
+
+  /* ---------------- 下载 / 分享 / 选择 ---------------- */
+
+  function absUrl(path) {
+    try { return new URL(path, location.href).href; } catch { return path; }
+  }
+
+  async function fetchDownload(f, btn) {
+    const url = downloadHref(f);
+    try {
+      const res = await fetch(url);
+      if (!res.ok || !res.body) throw new Error("HTTP " + res.status);
+      const total = Number(res.headers.get("Content-Length")) || Number(f.size) || 0;
+      const reader = res.body.getReader();
+      const chunks = [];
+      let loaded = 0;
+      let lastTick = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        loaded += value.length;
+        if (btn && total) {
+          const now = Date.now();
+          if (now - lastTick > 100) {
+            lastTick = now;
+            btn.textContent = `↓ ${Math.min(99, Math.round((loaded / total) * 100))}%`;
+            btn.classList.add("downloading");
+          }
+        }
+      }
+      const blob = new Blob(chunks, { type: res.headers.get("Content-Type") || "application/octet-stream" });
+      const objUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objUrl;
+      a.download = f.name || "download";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(objUrl), 15000);
+      if (btn) { btn.textContent = "↓ 下载"; btn.classList.remove("downloading"); }
+      return true;
+    } catch (err) {
+      if (btn) { btn.textContent = "↓ 下载"; btn.classList.remove("downloading"); }
+      // 兜底：退回浏览器原生下载
+      try {
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = f.name || "";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        return true;
+      } catch (e) {
+        toast("下载失败，检查一下网络", "err");
+        return false;
+      }
+    }
+  }
+
+  async function copyText(text) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {}
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    } catch { return false; }
+  }
+
+  async function copyLink(f) {
+    const url = absUrl(downloadHref(f));
+    const ok = await copyText(url);
+    if (ok) toast("下载直链已复制，发给别人就能下", "ok");
+    else toast("复制失败，手动复制：" + url, "err");
+  }
+
+  function openLightbox(f) {
+    els.lightboxImg.src = downloadHref(f);
+    els.lightboxImg.alt = f.name || "";
+    els.lightbox.hidden = false;
+  }
+
+  function closeLightbox() {
+    els.lightbox.hidden = true;
+    els.lightboxImg.removeAttribute("src");
+  }
+
+  function renderSelBar() {
+    const n = state.selected.size;
+    els.selBar.hidden = n === 0;
+    els.selCount.textContent = `已选 ${n} 个`;
+  }
+
+  async function batchDownload() {
+    const ids = Array.from(state.selected);
+    const files = ids.map((id) => state.files.find((f) => f.id === id)).filter(Boolean);
+    if (!files.length) return;
+    els.selDownload.disabled = true;
+    els.selDownload.textContent = "下载中…";
+    toast(`开始批量下载 ${files.length} 个文件`, "ok");
+    for (const f of files) {
+      await fetchDownload(f, null);
+      await new Promise((r) => setTimeout(r, 350));
+    }
+    els.selDownload.disabled = false;
+    els.selDownload.textContent = "批量下载";
   }
 
   /* ---------------- 登录 / 注册 ---------------- */
@@ -483,30 +620,73 @@
     return "u" + Date.now().toString(36) + Array.from(rand, (b) => b.toString(16).padStart(2, "0")).join("");
   }
 
+  const uploadJobs = [];
+
   function queueItem(file) {
     const row = document.createElement("div");
     row.className = "up-item";
     row.innerHTML = `
+      <span class="up-ico">⏳</span>
       <span class="up-name" title="${esc(file.name)}">${esc(file.name)}</span>
       <span class="up-bar"><i></i></span>
-      <span class="up-status">排队</span>`;
+      <span class="up-status">排队</span>
+      <button class="up-act" type="button" title="取消">×</button>`;
     els.uploadQueue.appendChild(row);
-    return {
+    const ui = {
       row,
+      ico: row.querySelector(".up-ico"),
       bar: row.querySelector(".up-bar i"),
       status: row.querySelector(".up-status"),
+      act: row.querySelector(".up-act"),
+      file,
+      state: "queued",
+      progress: 0,
+      aborted: false,
+      xhr: null,
     };
+    ui.act.addEventListener("click", () => {
+      if (ui.state === "running" || ui.state === "queued") {
+        ui.aborted = true;
+        if (ui.xhr) { try { ui.xhr.abort(); } catch {} }
+      } else if (ui.state === "failed") {
+        runJob(ui);
+      } else {
+        ui.row.remove();
+      }
+    });
+    return ui;
   }
 
   function setStatus(ui, text, cls, width) {
     ui.status.textContent = text;
     ui.status.className = "up-status" + (cls ? " " + cls : "");
-    if (typeof width === "number") ui.bar.style.width = Math.max(0, Math.min(100, width)) + "%";
+    if (typeof width === "number") {
+      ui.bar.style.width = Math.max(0, Math.min(100, width)) + "%";
+      ui.progress = Math.max(0, Math.min(100, width));
+      refreshSummary();
+    }
   }
 
-  function postJson(path, body, onProgress, timeout) {
+  function refreshSummary() {
+    if (!uploadJobs.length) { els.uploadSummary.hidden = true; return; }
+    const sum = uploadJobs.reduce((a, j) => a + (j.state === "ok" ? 100 : j.progress || 0), 0);
+    const pct = Math.round(sum / uploadJobs.length);
+    const running = uploadJobs.some((j) => j.state === "running" || j.state === "queued");
+    const failed = uploadJobs.filter((j) => j.state === "failed").length;
+    const ok = uploadJobs.filter((j) => j.state === "ok").length;
+    let text;
+    if (running) text = `总进度 ${pct}% · 共 ${uploadJobs.length} 个文件`;
+    else if (failed) text = `完成 ${ok} 个，失败 ${failed} 个（点右侧「重试」再传一次）`;
+    else text = `全部传好了，共 ${ok} 个`;
+    els.uploadSummary.hidden = false;
+    els.uploadSummary.innerHTML = `<span>${text}</span><span class="us-bar"><i style="width:${pct}%"></i></span>`;
+  }
+
+  function postJson(path, body, onProgress, timeout, ui) {
     return new Promise((resolve, reject) => {
+      if (ui && ui.aborted) return reject(Object.assign(new Error("已取消"), { cancelled: true }));
       const xhr = new XMLHttpRequest();
+      if (ui) ui.xhr = xhr;
       xhr.open("POST", apiUrl(path), true);
       xhr.setRequestHeader("Content-Type", "application/json");
       xhr.setRequestHeader("Authorization", "Bearer " + state.token);
@@ -514,13 +694,15 @@
         if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total);
       };
       xhr.onload = () => {
+        if (ui) ui.xhr = null;
         let data = {};
         try { data = JSON.parse(xhr.responseText || "{}"); } catch {}
         if (xhr.status >= 200 && xhr.status < 300 && data.ok) resolve(data);
         else reject(Object.assign(new Error(data.error || `上传失败（${xhr.status}）`), { status: xhr.status }));
       };
-      xhr.onerror = () => reject(new Error("网络断了，上传没成功"));
-      xhr.ontimeout = () => reject(new Error("上传超时，重试一下"));
+      xhr.onerror = () => { if (ui) ui.xhr = null; reject(new Error("网络断了，上传没成功")); };
+      xhr.ontimeout = () => { if (ui) ui.xhr = null; reject(new Error("上传超时，重试一下")); };
+      xhr.onabort = () => { if (ui) ui.xhr = null; reject(Object.assign(new Error("已取消"), { cancelled: true })); };
       xhr.timeout = timeout || 180000;
       xhr.send(JSON.stringify(body));
     });
@@ -540,6 +722,7 @@
       setStatus(ui, "读取失败", "err", 0);
       return { ok: false, error: "文件读不出来，换个文件试试" };
     }
+    if (ui.aborted) return { ok: false, cancelled: true };
 
     setStatus(ui, "压缩中", "", 16);
     const packed = await maybeGzip(raw);
@@ -556,12 +739,15 @@
           "/upload",
           { name: file.name, category: categoryOf(file.name), data: b64, gz, origSize: file.size, type },
           (p) => setStatus(ui, "上传", "", 25 + p * 70),
+          180000,
+          ui,
         );
         record = data.file;
       } else {
         const id = newUploadId();
         const total = Math.ceil(bytes.length / CHUNK_BYTES);
         for (let i = 0; i < total; i++) {
+          if (ui.aborted) return { ok: false, cancelled: true };
           const slice = bytes.subarray(i * CHUNK_BYTES, Math.min((i + 1) * CHUNK_BYTES, bytes.length));
           const b64 = bytesToBase64(slice);
           const base = 20 + (i / total) * 70;
@@ -570,6 +756,8 @@
             "/upload/part",
             { id, index: i, total, data: b64 },
             (p) => setStatus(ui, `上传 ${i + 1}/${total}`, "", base + (p * 70) / total),
+            180000,
+            ui,
           );
         }
         setStatus(ui, "合并", "", 92);
@@ -581,12 +769,13 @@
           size: file.size,
           gz,
           type,
-        });
+        }, null, 180000, ui);
         record = data.file;
       }
       setStatus(ui, gz ? "完成·已压缩" : "完成", "ok", 100);
-      return { ok: true, file: record };
+      return { ok: true, file: record, gz };
     } catch (err) {
+      if (err && err.cancelled) return { ok: false, cancelled: true };
       if (err.status === 401) {
         logout();
         setStatus(ui, "登录过期", "err", 0);
@@ -596,6 +785,52 @@
       return { ok: false, error: err.message || "上传失败" };
     }
   }
+
+  async function runJob(ui) {
+    ui.aborted = false;
+    ui.state = "running";
+    ui.ico.textContent = "⏳";
+    ui.act.textContent = "×";
+    ui.act.title = "取消上传";
+    ui.row.classList.remove("failed", "done");
+    setStatus(ui, "排队", "", 0);
+    refreshSummary();
+    const r = await uploadOne(ui.file, ui);
+    if (r.ok) {
+      ui.state = "ok";
+      ui.ico.textContent = "✅";
+      ui.act.textContent = "×";
+      ui.act.title = "移除记录";
+      ui.row.classList.add("done");
+      if (r.file) {
+        state.files = state.files.filter((x) => x.id !== r.file.id);
+        state.files.unshift(r.file);
+      }
+      renderGrid();
+      renderHero();
+      renderChips();
+      refreshSummary();
+      return true;
+    }
+    if (r.cancelled) {
+      ui.state = "cancelled";
+      ui.ico.textContent = "⛔";
+      ui.act.textContent = "重试";
+      ui.act.title = "重新上传";
+      setStatus(ui, "已取消", "err", 0);
+      refreshSummary();
+      return false;
+    }
+    ui.state = "failed";
+    ui.ico.textContent = "❌";
+    ui.act.textContent = "重试";
+    ui.act.title = "重试";
+    ui.row.classList.add("failed");
+    refreshSummary();
+    return { error: r.error };
+  }
+
+  let uploading = false;
 
   async function handleFiles(fileList) {
     const files = Array.from(fileList || []);
@@ -607,30 +842,36 @@
     }
 
     els.uploadPanel.hidden = false;
+    els.uploadPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+
+    // 上一批已经全部结束的话，清掉旧记录再开始新的一批
+    if (!uploading) {
+      uploadJobs.length = 0;
+      els.uploadQueue.innerHTML = "";
+      els.uploadSummary.hidden = true;
+    }
+    uploading = true;
+
+    const oversize = files.filter((f) => f.size > state.maxMB * 1024 * 1024);
+    if (oversize.length) toast(`有 ${oversize.length} 个文件超过 ${state.maxMB}MB，已跳过`, "err");
+
     let okCount = 0;
+    let failCount = 0;
     const errors = [];
 
     for (const file of files) {
       const ui = queueItem(file);
-      const r = await uploadOne(file, ui);
-      if (r.ok) {
-        okCount += 1;
-        if (r.file) {
-          state.files = state.files.filter((x) => x.id !== r.file.id);
-          state.files.unshift(r.file);
-        }
-        renderGrid();
-        renderHero();
-        renderChips();
-      } else if (r.error) {
-        errors.push(r.error);
-      }
+      uploadJobs.push(ui);
+      refreshSummary();
+      const r = await runJob(ui);
+      if (r === true) okCount += 1;
+      else if (r && r.error) { failCount += 1; errors.push(r.error); }
     }
+    uploading = false;
 
     if (okCount) toast(`传好了 ${okCount} 个`, "ok");
     if (errors.length) toast(errors[0], "err");
     els.fileInput.value = "";
-    setTimeout(() => { els.uploadQueue.innerHTML = ""; }, 4000);
   }
 
   function deleteFile(id) {
@@ -645,6 +886,7 @@
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.ok) throw new Error(data.error || "删除失败");
         state.files = state.files.filter((x) => x.id !== id);
+        state.selected.delete(id);
         renderGrid();
         renderHero();
         toast("删掉了", "ok");
@@ -684,20 +926,54 @@
     els.dropZone.addEventListener("click", () => els.fileInput.click());
     els.fileInput.addEventListener("change", (e) => handleFiles(e.target.files));
 
-    ["dragenter", "dragover"].forEach((ev) =>
-      els.dropZone.addEventListener(ev, (e) => {
-        e.preventDefault();
-        els.dropZone.classList.add("dragover");
-      }),
-    );
-    ["dragleave", "drop"].forEach((ev) =>
-      els.dropZone.addEventListener(ev, (e) => {
-        e.preventDefault();
+    // 全页面拖拽：文件拖到窗口任意位置都能传
+    const hasFiles = (e) => {
+      const dt = e.dataTransfer;
+      if (!dt) return false;
+      return Array.from(dt.types || []).indexOf("Files") >= 0;
+    };
+    let dragDepth = 0;
+    window.addEventListener("dragenter", (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragDepth += 1;
+      els.dropOverlay.hidden = false;
+    });
+    window.addEventListener("dragover", (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+      const overZone = els.dropZone && els.dropZone.contains(e.target);
+      els.dropZone.classList.toggle("dragover", overZone);
+    });
+    window.addEventListener("dragleave", (e) => {
+      if (!hasFiles(e)) return;
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) {
+        els.dropOverlay.hidden = true;
         els.dropZone.classList.remove("dragover");
-      }),
-    );
-    els.dropZone.addEventListener("drop", (e) => {
-      if (e.dataTransfer && e.dataTransfer.files) handleFiles(e.dataTransfer.files);
+      }
+    });
+    window.addEventListener("drop", (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragDepth = 0;
+      els.dropOverlay.hidden = true;
+      els.dropZone.classList.remove("dragover");
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+        handleFiles(e.dataTransfer.files);
+      }
+    });
+
+    // Ctrl+V 粘贴文件 / 截图 直接上传
+    document.addEventListener("paste", (e) => {
+      const cd = e.clipboardData;
+      if (!cd) return;
+      const files = cd.files && cd.files.length ? cd.files : null;
+      if (files) {
+        e.preventDefault();
+        handleFiles(files);
+      }
     });
 
     els.grid.addEventListener("click", (e) => {
@@ -705,7 +981,52 @@
       if (del) {
         e.preventDefault();
         deleteFile(del.dataset.del);
+        return;
       }
+      const pick = e.target.closest("[data-pick]");
+      if (pick) {
+        e.preventDefault();
+        const id = pick.dataset.pick;
+        let on;
+        if (state.selected.has(id)) { state.selected.delete(id); on = false; }
+        else { state.selected.add(id); on = true; }
+        pick.classList.toggle("on", on);
+        pick.textContent = on ? "✓" : "";
+        pick.title = on ? "取消选择" : "选择";
+        const card = pick.closest(".file-card");
+        if (card) card.classList.toggle("picked", on);
+        renderSelBar();
+        return;
+      }
+      const copy = e.target.closest("[data-copy]");
+      if (copy) {
+        e.preventDefault();
+        const f = state.files.find((x) => x.id === copy.dataset.copy);
+        if (f) copyLink(f);
+        return;
+      }
+      const prev = e.target.closest("[data-prev]");
+      if (prev) {
+        e.preventDefault();
+        const f = state.files.find((x) => x.id === prev.dataset.prev);
+        if (f) openLightbox(f);
+        return;
+      }
+      const dl = e.target.closest("[data-dl]");
+      if (dl) {
+        e.preventDefault();
+        const f = state.files.find((x) => x.id === dl.dataset.dl);
+        if (f) fetchDownload(f, dl);
+      }
+    });
+
+    els.selDownload.addEventListener("click", batchDownload);
+    els.selClear.addEventListener("click", () => {
+      state.selected.clear();
+      renderGrid();
+    });
+    els.lightbox.addEventListener("click", (e) => {
+      if (e.target.dataset.lightboxClose) closeLightbox();
     });
 
     els.authForm.addEventListener("submit", submitAuth);
@@ -722,6 +1043,7 @@
     });
 
     document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !els.lightbox.hidden) { closeLightbox(); return; }
       if (e.key === "Escape" && !els.authModal.hidden) closeAuth();
       if (e.key === "/" && document.activeElement !== els.search) {
         e.preventDefault();
