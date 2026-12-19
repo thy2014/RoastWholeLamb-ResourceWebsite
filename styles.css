@@ -945,3 +945,290 @@ body {
   }
   #embers { display: none; }
 }
+
+/* =========================================================
+   上传 / 下载体验升级
+   ========================================================= */
+
+/* 拖拽区补充提示 */
+.drop-tip { margin: 6px 0 0; font-size: 12px; color: #8a7765; }
+
+/* 卡片右上角选择按钮 */
+.pick {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  border: 1.5px solid var(--line);
+  background: rgba(0, 0, 0, .25);
+  color: #fff;
+  font-size: 13px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  opacity: .55;
+  transition: all .16s cubic-bezier(.2, .8, .3, 1.4);
+  z-index: 2;
+}
+.file-card:hover .pick { opacity: 1; }
+.file-card .card-del { right: 40px; }
+.pick:hover { border-color: var(--accent); transform: scale(1.1); }
+.pick.on {
+  opacity: 1;
+  background: linear-gradient(135deg, #ff8a3d, #f25c1c);
+  border-color: transparent;
+  box-shadow: 0 0 12px rgba(242, 92, 28, .55);
+}
+.file-card.picked {
+  border-color: rgba(255, 122, 51, .65);
+  box-shadow: 0 0 0 1px rgba(255, 122, 51, .35), 0 0 24px rgba(255, 122, 51, .18);
+}
+
+/* 卡片右下按钮组 */
+.file-actions { display: flex; align-items: center; gap: 6px; }
+.icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: transform .15s, border-color .15s, box-shadow .15s, background .15s;
+}
+.icon-btn:hover {
+  transform: translateY(-1px);
+  border-color: rgba(255, 122, 51, .55);
+  background: var(--surface-3);
+  box-shadow: 0 0 12px rgba(255, 122, 51, .2);
+}
+.icon-btn:active { transform: scale(.92); }
+
+/* 图片图标可点预览 */
+.file-icon.previewable { cursor: zoom-in; }
+.file-icon.previewable::after {
+  content: "🔍";
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  font-size: 11px;
+  width: 17px;
+  height: 17px;
+  display: grid;
+  place-items: center;
+  background: var(--surface-3);
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  opacity: 0;
+  transform: scale(.6);
+  transition: all .2s cubic-bezier(.2, .8, .3, 1.5);
+}
+.file-icon { position: relative; }
+.file-card:hover .file-icon.previewable::after { opacity: 1; transform: scale(1); }
+
+/* 下载按钮下载中状态 */
+.dl-btn { min-width: 74px; justify-content: center; }
+.dl-btn.downloading {
+  color: #fff;
+  border-color: rgba(255, 122, 51, .7);
+  background: rgba(255, 122, 51, .22);
+  box-shadow: 0 0 16px rgba(255, 122, 51, .3);
+  animation: dlPulse 1s ease-in-out infinite;
+}
+@keyframes dlPulse {
+  0%, 100% { box-shadow: 0 0 10px rgba(255, 122, 51, .2); }
+  50% { box-shadow: 0 0 22px rgba(255, 122, 51, .45); }
+}
+
+/* 底部悬浮批量操作条 */
+.sel-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px 9px 18px;
+  border-radius: 999px;
+  background: rgba(30, 24, 19, .92);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 122, 51, .45);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .55), 0 0 30px rgba(255, 122, 51, .18);
+  animation: selUp .28s cubic-bezier(.2, .9, .3, 1.2) both;
+  white-space: nowrap;
+}
+@keyframes selUp {
+  from { opacity: 0; transform: translateX(-50%) translateY(18px) scale(.96); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+.sel-count { font-size: 13.5px; color: var(--accent-2); font-weight: 600; }
+.sel-btn {
+  border: 1px solid var(--line);
+  background: var(--surface-3);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all .16s;
+}
+.sel-btn:hover { border-color: rgba(255, 122, 51, .5); }
+.sel-dl {
+  border-color: transparent;
+  background: linear-gradient(135deg, #ff8a3d, #f25c1c);
+  font-weight: 600;
+  box-shadow: 0 4px 14px rgba(242, 92, 28, .35);
+}
+.sel-dl:hover { filter: brightness(1.08); box-shadow: 0 6px 20px rgba(242, 92, 28, .5); }
+.sel-dl:disabled { opacity: .6; cursor: wait; }
+
+/* 全屏拖拽覆盖层 */
+.drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  background: rgba(12, 9, 7, .72);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  animation: fadeIn .15s ease both;
+}
+.drop-overlay-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 44px 64px;
+  border-radius: 24px;
+  border: 2px dashed rgba(255, 122, 51, .75);
+  background: rgba(30, 24, 19, .85);
+  box-shadow: 0 0 60px rgba(255, 122, 51, .25), 0 0 0 8px rgba(255, 122, 51, .08);
+  animation: dropPulse 1s ease-in-out infinite;
+}
+.drop-overlay-icon { font-size: 46px; animation: bob .55s ease-in-out infinite alternate; }
+.drop-overlay-card strong { font-size: 20px; color: #fff3e4; letter-spacing: 1px; }
+.drop-overlay-card span { font-size: 13px; color: var(--muted); }
+
+/* 上传队列升级 */
+.upload-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: rgba(255, 122, 51, .07);
+  border: 1px solid rgba(255, 122, 51, .22);
+  font-size: 13px;
+  color: #f3d9c2;
+}
+.us-bar {
+  flex: 1;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+  min-width: 80px;
+}
+.us-bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #ff8a3d, #ffb347, #ff8a3d);
+  background-size: 200% 100%;
+  animation: barFlow 1.2s linear infinite;
+  transition: width .3s;
+  box-shadow: 0 0 10px rgba(255, 138, 61, .6);
+}
+
+.up-item { transition: border-color .2s, background .2s; }
+.up-item .up-ico { font-size: 14px; flex-shrink: 0; width: 18px; text-align: center; }
+.up-item.done { border-color: rgba(74, 222, 128, .28); }
+.up-item.done .up-status { color: var(--green); }
+.up-item.failed { border-color: rgba(248, 113, 113, .4); background: rgba(248, 113, 113, .05); }
+.up-item.failed .up-status { color: var(--red); }
+.up-item.failed .up-bar i { background: rgba(248, 113, 113, .5); animation: none; }
+
+.up-act {
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--muted);
+  border-radius: 7px;
+  min-width: 28px;
+  height: 26px;
+  padding: 0 7px;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all .15s;
+}
+.up-act:hover { color: var(--text); border-color: rgba(255, 122, 51, .55); background: var(--surface-3); }
+.up-item.failed .up-act {
+  color: var(--accent-2);
+  border-color: rgba(255, 122, 51, .45);
+  background: rgba(255, 122, 51, .1);
+}
+.up-item.failed .up-act:hover { background: rgba(255, 122, 51, .22); }
+
+/* 图片预览灯箱 */
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  display: grid;
+  place-items: center;
+  padding: 30px;
+}
+.lightbox-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, .86);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  animation: fadeIn .18s ease both;
+}
+.lightbox img {
+  position: relative;
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 12px;
+  box-shadow: 0 20px 80px rgba(0, 0, 0, .7), 0 0 60px rgba(255, 122, 51, .12);
+  animation: popIn .3s cubic-bezier(.2, .9, .3, 1.2) both;
+}
+.lightbox-close {
+  position: absolute;
+  top: 18px;
+  right: 22px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: rgba(30, 24, 19, .85);
+  color: var(--text);
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+  transition: all .15s;
+}
+.lightbox-close:hover { border-color: var(--accent); color: var(--accent-2); transform: rotate(90deg); }
+
+@media (max-width: 760px) {
+  .sel-bar { bottom: 14px; gap: 6px; padding: 8px 10px 8px 14px; }
+  .sel-btn { padding: 6px 10px; font-size: 12.5px; }
+  .up-bar { width: 70px; }
+  .up-status { min-width: 46px; }
+}
