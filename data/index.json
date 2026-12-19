@@ -1,16 +1,6 @@
 {
   "files": [
     {
-      "id": "mxu45nhe9e5141",
-      "name": "上传流程测试.txt",
-      "stored": "mxu45nhe9e5141__上传流程测试.txt",
-      "size": 36,
-      "category": "doc",
-      "uploader": "__smoke_test__",
-      "time": 1797666395711,
-      "type": "text/plain"
-    },
-    {
       "id": "mxu3tf3w21f37c",
       "name": "启动.bat",
       "stored": "mxu3tf3w21f37c__启动.bat",
