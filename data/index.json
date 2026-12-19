@@ -1,16 +1,6 @@
 {
   "files": [
     {
-      "id": "umxu4qzwm7267daf95005",
-      "name": "上传中心取消测试.bin",
-      "parts": 5,
-      "size": 15728640,
-      "category": "other",
-      "uploader": "__smoke_test__",
-      "time": 1797667413105,
-      "type": "application/octet-stream"
-    },
-    {
       "id": "umxu4q1xx4754738b17f4",
       "name": "上传中心大文件测试.bin",
       "parts": 2,
