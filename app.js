@@ -60,6 +60,13 @@
     dropOverlay: $("dropOverlay"),
     lightbox: $("lightbox"),
     lightboxImg: $("lightboxImg"),
+    summaryInput: $("summaryInput"),
+    introInput: $("introInput"),
+    introPreview: $("introPreview"),
+    introPreviewBtn: $("introPreviewBtn"),
+    detailModal: $("detailModal"),
+    detailHead: $("detailHead"),
+    detailBody: $("detailBody"),
   };
 
   const CATEGORIES = [
@@ -278,7 +285,7 @@
       const picked = state.selected.has(f.id);
       const isImage = /^image\//i.test(String(f.type || "")) || ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"].indexOf(extOf(f.name)) >= 0;
       return `
-      <article class="file-card${picked ? " picked" : ""}" style="--i:${Math.min(i, 18)}" data-id="${esc(f.id)}">
+      <article class="file-card detailable${picked ? " picked" : ""}" style="--i:${Math.min(i, 18)}" data-id="${esc(f.id)}" title="${f.summary || f.intro ? "点开看简介和介绍" : "点开看文件信息"}">
         <button class="pick${picked ? " on" : ""}" data-pick="${esc(f.id)}" title="${picked ? "取消选择" : "选择"}">${picked ? "✓" : ""}</button>
         ${canDelete ? `<button class="card-del" data-del="${esc(f.id)}" title="删除">×</button>` : ""}
         <div class="file-head">
@@ -294,6 +301,8 @@
             </div>
           </div>
         </div>
+        ${f.summary ? `<div class="file-summary" title="${esc(f.summary)}">${esc(f.summary)}</div>` : ""}
+        ${!f.summary && f.intro ? `<div class="file-summary file-summary-hint">📖 有介绍，点开卡片看看</div>` : ""}
         <div class="file-foot">
           <span class="file-tag">${catLabel}</span>
           <div class="file-actions">
@@ -458,6 +467,194 @@
     els.lightbox.hidden = true;
     els.lightboxImg.removeAttribute("src");
     if (lightboxUrl) { URL.revokeObjectURL(lightboxUrl); lightboxUrl = null; }
+  }
+
+  /* ---------------- Markdown 渲染（轻量、安全：先转义再排版） ---------------- */
+
+  function escHtml(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  function safeHref(u) {
+    const v = String(u || "").trim();
+    if (/^(https?:\/\/|\/\/)/i.test(v)) return v;
+    if (/^mailto:/i.test(v)) return v;
+    if (/^(\/|\.\/|#)/.test(v)) return v;
+    return "";
+  }
+
+  function renderInline(raw) {
+    let s = escHtml(raw);
+    const slots = [];
+    const keep = (html) => { slots.push(html); return "\u0000" + (slots.length - 1) + "\u0000"; };
+
+    // 行内代码
+    s = s.replace(/`([^`]+)`/g, (m, c) => keep("<code>" + c + "</code>"));
+    // 图片 ![alt](url)
+    s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, url) => {
+      const u = safeHref(url);
+      if (!u) return m;
+      return keep(`<img class="md-img" src="${u}" alt="${alt}" loading="lazy" />`);
+    });
+    // 链接 [text](url)
+    s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, text, url) => {
+      const u = safeHref(url);
+      if (!u) return m;
+      return keep(`<a href="${u}" target="_blank" rel="noopener noreferrer">${text}</a>`);
+    });
+    // 裸链接自动变链接
+    s = s.replace(/(^|[\s(])((?:https?:\/\/|\/\/)[^\s<)\u0000]+)/g, (m, pre, url) => {
+      const clean = url.replace(/[.,;:!?]+$/, "");
+      const tail = url.slice(clean.length);
+      return pre + keep(`<a href="${clean}" target="_blank" rel="noopener noreferrer">${clean}</a>`) + tail;
+    });
+    // 粗体 / 斜体 / 删除线
+    s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    s = s.replace(/__([^_]+)__/g, "<strong>$1</strong>");
+    s = s.replace(/(^|[^*])\*([^*\s][^*]*?)\*/g, "$1<em>$2</em>");
+    s = s.replace(/~~([^~]+)~~/g, "<del>$1</del>");
+    // 还原占位
+    s = s.replace(/\u0000(\d+)\u0000/g, (m, i) => slots[Number(i)] || "");
+    return s;
+  }
+
+  function renderMarkdown(src) {
+    const lines = String(src || "").replace(/\r\n?/g, "\n").split("\n");
+    const out = [];
+    let i = 0;
+    const isBlockStart = (l) =>
+      /^\s*```/.test(l) || /^\s{0,3}#{1,6}\s+/.test(l) || /^\s{0,3}>/.test(l) ||
+      /^\s{0,3}([-*+]|\d+\.)\s+/.test(l) || /^\s{0,3}(-{3,}|\*{3,}|_{3,})\s*$/.test(l);
+
+    while (i < lines.length) {
+      const line = lines[i];
+
+      // 围栏代码块 ```lang
+      const fence = /^\s*```(\S*)\s*$/.exec(line);
+      if (fence) {
+        const lang = fence[1] || "";
+        const buf = [];
+        i += 1;
+        while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) { buf.push(lines[i]); i += 1; }
+        i += 1;
+        out.push(`<pre class="md-pre"${lang ? ` data-lang="${escHtml(lang)}"` : ""}><code>${escHtml(buf.join("\n"))}</code></pre>`);
+        continue;
+      }
+
+      // 空行
+      if (!line.trim()) { i += 1; continue; }
+
+      // 标题
+      const h = /^\s{0,3}(#{1,6})\s+(.*)$/.exec(line);
+      if (h) {
+        const level = Math.min(4, h[1].length);
+        out.push(`<h${level}>${renderInline(h[2].replace(/\s+#+\s*$/, ""))}</h${level}>`);
+        i += 1;
+        continue;
+      }
+
+      // 分割线
+      if (/^\s{0,3}(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { out.push("<hr />"); i += 1; continue; }
+
+      // 引用
+      if (/^\s{0,3}>/.test(line)) {
+        const buf = [];
+        while (i < lines.length && /^\s{0,3}>/.test(lines[i])) { buf.push(lines[i].replace(/^\s{0,3}>\s?/, "")); i += 1; }
+        out.push(`<blockquote>${renderMarkdown(buf.join("\n"))}</blockquote>`);
+        continue;
+      }
+
+      // 列表（无序 / 有序）
+      const li = /^\s{0,3}([-*+]|\d+\.)\s+(.*)$/.exec(line);
+      if (li) {
+        const ordered = /\d+\./.test(li[1]);
+        const items = [];
+        while (i < lines.length) {
+          const m = /^\s{0,3}([-*+]|\d+\.)\s+(.*)$/.exec(lines[i]);
+          if (!m || /\d+\./.test(m[1]) !== ordered) break;
+          items.push(`<li>${renderInline(m[2])}</li>`);
+          i += 1;
+        }
+        out.push(ordered ? `<ol>${items.join("")}</ol>` : `<ul>${items.join("")}</ul>`);
+        continue;
+      }
+
+      // 段落（连续非空行合并，行内换行保留为 <br>）
+      const para = [];
+      while (i < lines.length && lines[i].trim() && !isBlockStart(lines[i])) { para.push(renderInline(lines[i])); i += 1; }
+      if (para.length) out.push(`<p>${para.join("<br />")}</p>`);
+      else { i += 1; }
+    }
+    return out.join("\n");
+  }
+
+  /* ---------------- 资源详情弹窗 ---------------- */
+
+  const introCache = new Map();
+
+  function renderDetailHead(f) {
+    const cat = f.category || categoryOf(f.name);
+    const catLabel = (CATEGORIES.find((c) => c.key === cat) || { label: "其他" }).label;
+    const isImage = /^image\//i.test(String(f.type || "")) || ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"].indexOf(extOf(f.name)) >= 0;
+    els.detailHead.innerHTML = `
+      <div class="detail-top">
+        <div class="file-icon${isImage ? " previewable" : ""}"${isImage ? ` data-prev="${esc(f.id)}" title="点一下预览图片"` : ""}>${ICONS[cat] || "📦"}</div>
+        <div class="detail-title">
+          <h2>${esc(f.name)}</h2>
+          <div class="detail-meta">
+            <span class="file-tag">${catLabel}</span>
+            <span>${fmtSize(f.size)}</span>
+            <span>·</span>
+            <span>${esc(f.uploader || "匿名")}</span>
+            <span>·</span>
+            <span>${fmtTime(f.time)}</span>
+          </div>
+        </div>
+      </div>
+      ${f.summary ? `<p class="detail-summary">${esc(f.summary)}</p>` : ""}
+      <div class="detail-actions">
+        <a class="dl-btn" href="${downloadHref(f)}" data-detail-dl="${esc(f.id)}">↓ 下载</a>
+        <button type="button" class="btn btn-ghost detail-copy" data-detail-copy="${esc(f.id)}">🔗 复制直链</button>
+      </div>`;
+  }
+
+  async function openDetail(f) {
+    renderDetailHead(f);
+    els.detailBody.innerHTML = "";
+    els.detailModal.hidden = false;
+    if (!f.intro) {
+      els.detailBody.innerHTML = f.summary
+        ? `<p class="md-empty">作者没写详细介绍，只有上面这句简介。</p>`
+        : `<p class="md-empty">作者没写简介和介绍。</p>`;
+      return;
+    }
+    let md = introCache.get(f.id);
+    if (md == null) {
+      els.detailBody.innerHTML = `<p class="md-empty">介绍加载中…</p>`;
+      try {
+        const res = await fetch(apiUrl("/intro/" + encodeURIComponent(f.id)), { cache: "no-store" });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data.error || `读取失败（${res.status}）`);
+        md = String(data.md || "");
+        introCache.set(f.id, md);
+      } catch (err) {
+        if (!els.detailModal.hidden) els.detailBody.innerHTML = `<p class="md-empty">介绍加载失败：${esc(err.message || "网络问题")}</p>`;
+        return;
+      }
+    }
+    if (els.detailModal.hidden) return;
+    els.detailBody.innerHTML = md.trim()
+      ? renderMarkdown(md)
+      : `<p class="md-empty">作者没写详细介绍。</p>`;
+    Array.from(els.detailBody.querySelectorAll("img.md-img")).forEach((img) => {
+      img.addEventListener("error", () => { img.classList.add("md-img-broken"); img.alt = (img.alt || "图片") + "（加载失败）"; }, { once: true });
+    });
+  }
+
+  function closeDetail() {
+    els.detailModal.hidden = true;
+    els.detailBody.innerHTML = "";
+    els.detailHead.innerHTML = "";
   }
 
   function renderSelBar() {
@@ -637,7 +834,7 @@
 
   const uploadJobs = [];
 
-  function queueItem(file) {
+  function queueItem(file, meta) {
     const row = document.createElement("div");
     row.className = "up-item";
     row.innerHTML = `
@@ -654,6 +851,7 @@
       status: row.querySelector(".up-status"),
       act: row.querySelector(".up-act"),
       file,
+      meta: meta || { summary: "", intro: "" },
       state: "queued",
       progress: 0,
       aborted: false,
@@ -752,7 +950,7 @@
         setStatus(ui, "上传", "", 25);
         const data = await postJson(
           "/upload",
-          { name: file.name, category: categoryOf(file.name), data: b64, gz, origSize: file.size, type },
+          { name: file.name, category: categoryOf(file.name), data: b64, gz, origSize: file.size, type, summary: (ui.meta && ui.meta.summary) || "", intro: (ui.meta && ui.meta.intro) || "" },
           (p) => setStatus(ui, "上传", "", 25 + p * 70),
           180000,
           ui,
@@ -784,6 +982,8 @@
           size: file.size,
           gz,
           type,
+          summary: (ui.meta && ui.meta.summary) || "",
+          intro: (ui.meta && ui.meta.intro) || "",
         }, null, 180000, ui);
         record = data.file;
       }
@@ -873,9 +1073,13 @@
     let okCount = 0;
     let failCount = 0;
     const errors = [];
+    const batchMeta = {
+      summary: (els.summaryInput && els.summaryInput.value.trim()) || "",
+      intro: (els.introInput && els.introInput.value) || "",
+    };
 
     for (const file of files) {
-      const ui = queueItem(file);
+      const ui = queueItem(file, batchMeta);
       uploadJobs.push(ui);
       refreshSummary();
       const r = await runJob(ui);
@@ -884,7 +1088,14 @@
     }
     uploading = false;
 
-    if (okCount) toast(`传好了 ${okCount} 个`, "ok");
+    if (okCount) {
+      toast(`传好了 ${okCount} 个`, "ok");
+      // 传完清空简介/介绍，免得下一批误带上
+      if (els.summaryInput) els.summaryInput.value = "";
+      if (els.introInput) els.introInput.value = "";
+      if (els.introPreview) { els.introPreview.hidden = true; els.introPreview.innerHTML = ""; }
+      if (els.introPreviewBtn) els.introPreviewBtn.textContent = "预览介绍";
+    }
     if (errors.length) toast(errors[0], "err");
     els.fileInput.value = "";
   }
@@ -1032,6 +1243,54 @@
         e.preventDefault();
         const f = state.files.find((x) => x.id === dl.dataset.dl);
         if (f) fetchDownload(f, dl);
+        return;
+      }
+      // 点卡片空白处：弹出简介 + 介绍
+      const card = e.target.closest(".file-card");
+      if (card) {
+        const f = state.files.find((x) => x.id === card.dataset.id);
+        if (f) openDetail(f);
+      }
+    });
+
+    if (els.introPreviewBtn) {
+      els.introPreviewBtn.addEventListener("click", () => {
+        const on = els.introPreview.hidden;
+        if (!on) {
+          els.introPreview.hidden = true;
+          els.introPreviewBtn.textContent = "预览介绍";
+          return;
+        }
+        const md = (els.introInput.value || "").trim();
+        els.introPreview.innerHTML = md
+          ? renderMarkdown(md)
+          : `<p class="md-empty">还没写介绍，上面文本框里写点什么再点预览。</p>`;
+        els.introPreview.hidden = false;
+        els.introPreviewBtn.textContent = "收起预览";
+      });
+    }
+
+    els.detailModal.addEventListener("click", (e) => {
+      if (e.target.dataset && e.target.dataset.detailClose) { closeDetail(); return; }
+      const dl2 = e.target.closest("[data-detail-dl]");
+      if (dl2) {
+        e.preventDefault();
+        const f = state.files.find((x) => x.id === dl2.dataset.detailDl);
+        if (f) fetchDownload(f, null);
+        return;
+      }
+      const cp = e.target.closest("[data-detail-copy]");
+      if (cp) {
+        e.preventDefault();
+        const f = state.files.find((x) => x.id === cp.dataset.detailCopy);
+        if (f) copyLink(f);
+        return;
+      }
+      const pv = e.target.closest("[data-prev]");
+      if (pv) {
+        e.preventDefault();
+        const f = state.files.find((x) => x.id === pv.dataset.prev);
+        if (f) openLightbox(f);
       }
     });
 
@@ -1059,6 +1318,7 @@
 
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && !els.lightbox.hidden) { closeLightbox(); return; }
+      if (e.key === "Escape" && !els.detailModal.hidden) { closeDetail(); return; }
       if (e.key === "Escape" && !els.authModal.hidden) closeAuth();
       if (e.key === "/" && document.activeElement !== els.search) {
         e.preventDefault();
