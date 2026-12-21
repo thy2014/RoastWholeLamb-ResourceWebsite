@@ -26,3 +26,15 @@ window.SITE_CONFIG = {
     branch: "main",
   },
 };
+
+// 上传前挑选：按需挂载选择器样式与脚本（不改 index.html）
+(function () {
+  var css = document.createElement("link");
+  css.rel = "stylesheet";
+  css.href = "pick.css?v=1";
+  document.head.appendChild(css);
+  var js = document.createElement("script");
+  js.src = "pick.js?v=1";
+  js.async = false;
+  document.head.appendChild(js);
+})();
