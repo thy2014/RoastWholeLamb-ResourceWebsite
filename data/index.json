@@ -1,14 +1,3 @@
 {
-  "files": [
-    {
-      "id": "mxx97omfe2027b",
-      "name": "测试A.txt",
-      "stored": "mxx97omfe2027b__测试A.txt",
-      "size": 7,
-      "category": "doc",
-      "uploader": "__smoke_test__",
-      "time": 1797856287273,
-      "type": "text/plain"
-    }
-  ]
+  "files": []
 }
