@@ -28,7 +28,6 @@
       origName: f.name,
     });
     if (f.id) {
-      // 上传完成的即时卡片：记录原始名，避免刷新前把后缀显示出来
       lastListFiles = lastListFiles.filter((x) => x.id !== f.id);
     }
     f.name = parsed.clean;
@@ -85,28 +84,47 @@
     return res;
   };
 
+  const xhrDesc = Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, "responseText");
   const origOpen = XMLHttpRequest.prototype.open;
   XMLHttpRequest.prototype.open = function (method, url) {
     this.__lambUrl = String(url || "");
-    if (/\/api\/upload\/complete(?:[?#]|$)/.test(this.__lambUrl)) {
-      this.addEventListener("load", function () {
-        try {
-          const data = JSON.parse(this.responseText || "{}");
-          if (data && data.ok && data.file) {
-            const parsed = parseName(data.file.name);
-            if (parsed) {
-              registerFile(data.file);
-              Object.defineProperty(this, "responseText", {
-                value: JSON.stringify(data),
-                configurable: true,
-              });
+    if (/\/api\/upload\/complete(?:[?#]|$)/.test(this.__lambUrl) && xhrDesc && typeof xhrDesc.get === "function") {
+      const xhr = this;
+      Object.defineProperty(xhr, "responseText", {
+        configurable: true,
+        get() {
+          if (xhr.__lambPatched !== undefined) return xhr.__lambPatched;
+          const raw = xhrDesc.get.call(xhr);
+          try {
+            const data = JSON.parse(raw || "{}");
+            if (data && data.ok && data.file) {
+              const parsed = parseName(data.file.name);
+              if (parsed) {
+                registerFile(data.file);
+                xhr.__lambPatched = JSON.stringify(data);
+                return xhr.__lambPatched;
+              }
             }
-          }
-        } catch (_) {}
+          } catch (_) {}
+          return raw;
+        },
       });
     }
     return origOpen.apply(this, arguments);
   };
+
+  // 上传队列里也别把文件名后缀露出来
+  function cleanQueue() {
+    const q = document.getElementById("uploadQueue");
+    if (!q) return;
+    q.querySelectorAll(".uq-name").forEach((el) => {
+      const parsed = parseName(el.textContent);
+      if (parsed) {
+        el.textContent = parsed.clean;
+        el.title = parsed.clean;
+      }
+    });
+  }
 
   /* ---------- 密码弹窗 ---------- */
   const modal = document.createElement("div");
@@ -231,9 +249,12 @@
 
   function startObserver() {
     const grid = document.getElementById("grid");
-    if (!grid) return;
-    new MutationObserver(decorateCards).observe(grid, { childList: true, subtree: true });
-    decorateCards();
+    if (grid) {
+      new MutationObserver(decorateCards).observe(grid, { childList: true, subtree: true });
+      decorateCards();
+    }
+    const q = document.getElementById("uploadQueue");
+    if (q) new MutationObserver(cleanQueue).observe(q, { childList: true, subtree: true, characterData: true });
   }
 
   /* ---------- 自己的小提示 ---------- */
@@ -277,7 +298,6 @@
     }
   }, true);
 
-  // 供 pick.js 判断 / 清理
   window.__lambLock = {
     parseName,
     isLocked: (id) => locks.has(id),
