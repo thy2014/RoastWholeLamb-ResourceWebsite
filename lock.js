@@ -5,7 +5,7 @@
  */
 (() => {
   "use strict";
-  const SUFFIX_RE = /^(.*)\[\s*-key-(.+?),\s*\{(\d+)\}\]$/;
+  const SUFFIX_RE = /^(.*)\[\s*-key-(.+?),\s*\{?(\d+)\}?\]$/;
   const locks = new Map(); // id -> { pw, ts, clean, origName }
   const unlocked = new Set();
   let lastListFiles = [];
