@@ -1,6 +1,16 @@
 {
   "files": [
     {
+      "id": "my02jjl6422e87",
+      "name": "密码测试.txt[   -key-abc123,1798026479868]",
+      "stored": "my02jjl6422e87__密码测试.txt[   -key-abc123,1798026479868]",
+      "size": 14,
+      "category": "other",
+      "uploader": "__smoke_test__",
+      "time": 1798026481707,
+      "type": "text/plain"
+    },
+    {
       "id": "umxx9hb506c331bab0bcd",
       "name": "霜线零区_单文件.zip",
       "parts": 3,
