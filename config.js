@@ -27,14 +27,16 @@ window.SITE_CONFIG = {
   },
 };
 
-// 上传前挑选：按需挂载选择器样式与脚本（不改 index.html）
+// 文件密码 + 上传前挑选：按需挂载样式与脚本（不改 index.html）
 (function () {
-  var css = document.createElement("link");
-  css.rel = "stylesheet";
-  css.href = "pick.css?v=1";
-  document.head.appendChild(css);
+  // lock.js 必须在 app.js 之前同步执行，才能拦住列表/下载请求
+  document.write(
+    '<link rel="stylesheet" href="lock.css?v=1" />' +
+    '<link rel="stylesheet" href="pick.css?v=2" />' +
+    '<script src="lock.js?v=1"><\/script>'
+  );
   var js = document.createElement("script");
-  js.src = "pick.js?v=1";
+  js.src = "pick.js?v=2";
   js.async = false;
   document.head.appendChild(js);
 })();

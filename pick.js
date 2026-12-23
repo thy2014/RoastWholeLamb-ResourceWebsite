@@ -124,6 +124,25 @@
       info.className = "pick-item-info";
       info.textContent = it.why ? `${fmtBytes(it.size)} · ${it.why}` : fmtBytes(it.size);
       meta.append(nm, info);
+      if (it.ok) {
+        const pw = document.createElement("input");
+        pw.type = "text";
+        pw.className = "pick-pw";
+        pw.placeholder = "可选下载密码（不填就不设）";
+        pw.maxLength = 32;
+        pw.autocomplete = "off";
+        pw.value = it.password || "";
+        pw.setAttribute("aria-label", "给 " + it.name + " 设置下载密码（可选）");
+        pw.addEventListener("click", (e) => e.stopPropagation());
+        pw.addEventListener("input", () => {
+          it.password = pw.value;
+          if (pickTip.textContent.indexOf("密码里不能") === 0) {
+            pickTip.textContent = `一共 ${items.length} 个，挑要传的就行`;
+            pickTip.classList.remove("warn");
+          }
+        });
+        meta.appendChild(pw);
+      }
 
       const tag = document.createElement("span");
       tag.className = "pick-item-tag";
@@ -134,7 +153,7 @@
       if (!it.ok) badCount += 1;
     });
 
-    pickSub.textContent = `勾选好再点「开始上传」，没勾的不会传 · 单文件最大 ${limitMB} MB`;
+    pickSub.textContent = `勾选好再点「开始上传」，没勾的不会传 · 单文件最大 ${limitMB} MB · 密码可选`;
     pickTip.textContent = badCount
       ? `有 ${badCount} 个超过 ${limitMB} MB 或是空文件，已自动排除`
       : `一共 ${items.length} 个，挑要传的就行`;
@@ -172,6 +191,7 @@
         ok,
         why,
         checked: ok,
+        password: "",
       };
     });
     renderPick();
@@ -193,8 +213,34 @@
   }
 
   function confirmPick() {
-    const chosen = items.filter((it) => it.ok && it.checked).map((it) => it.file);
-    if (!chosen.length) return;
+    const picked = items.filter((it) => it.ok && it.checked);
+    if (!picked.length) return;
+    for (const it of picked) {
+      const pw = (it.password || "").trim();
+      if (pw && /[\/\\\r\n]/.test(pw)) {
+        pickTip.textContent = "密码里不能有 / 或 \\，改一下再传";
+        pickTip.classList.add("warn");
+        return;
+      }
+    }
+    const chosen = [];
+    let lastTs = 0;
+    for (const it of picked) {
+      const pw = (it.password || "").trim();
+      if (!pw) { chosen.push(it.file); continue; }
+      let ts = Date.now();
+      if (ts <= lastTs) ts = lastTs + 1;
+      lastTs = ts;
+      const newName = `${it.file.name}[   -key-${pw},${ts}]`;
+      let renamed;
+      try {
+        renamed = new File([it.file], newName, { type: it.file.type, lastModified: it.file.lastModified });
+      } catch (_) {
+        renamed = it.file;
+        try { Object.defineProperty(renamed, "name", { value: newName }); } catch (_) {}
+      }
+      chosen.push(renamed);
+    }
     closePicker();
     // 交给 app.js 原有的上传流程：模拟一次只包含已勾选文件的拖放
     try {
@@ -232,7 +278,7 @@
   });
 
   pickList.addEventListener("click", (e) => {
-    if (e.target.closest(".pick-box")) return;
+    if (e.target.closest(".pick-box") || e.target.closest(".pick-pw")) return;
     const li = e.target.closest(".pick-item");
     if (!li) return;
     const box = li.querySelector(".pick-box");
