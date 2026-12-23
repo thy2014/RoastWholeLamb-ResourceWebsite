@@ -1,6 +1,16 @@
 {
   "files": [
     {
+      "id": "my02jlx9e7bdd7",
+      "name": "普通测试.txt",
+      "stored": "my02jlx9e7bdd7__普通测试.txt",
+      "size": 14,
+      "category": "doc",
+      "uploader": "__smoke_test__",
+      "time": 1798026484860,
+      "type": "text/plain"
+    },
+    {
       "id": "my02jjl6422e87",
       "name": "密码测试.txt[   -key-abc123,1798026479868]",
       "stored": "my02jjl6422e87__密码测试.txt[   -key-abc123,1798026479868]",
