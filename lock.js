@@ -76,7 +76,7 @@
           return new Response(JSON.stringify(data), {
             status: res.status,
             statusText: res.statusText,
-            headers: res.headers,
+            headers: { "content-type": "application/json; charset=utf-8" },
           });
         }
       } catch (_) {}
@@ -225,7 +225,7 @@
   }
 
   function decorateCards() {
-    const grid = document.getElementById("grid");
+    const grid = document.getElementById("fileGrid") || document.getElementById("grid");
     if (!grid) return;
     grid.querySelectorAll(".file-card").forEach((card) => {
       const id = card.getAttribute("data-id");
@@ -248,7 +248,7 @@
   }
 
   function startObserver() {
-    const grid = document.getElementById("grid");
+    const grid = document.getElementById("fileGrid") || document.getElementById("grid");
     if (grid) {
       new MutationObserver(decorateCards).observe(grid, { childList: true, subtree: true });
       decorateCards();
