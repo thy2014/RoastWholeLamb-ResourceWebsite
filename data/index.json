@@ -1,3 +1,14 @@
 {
-  "files": []
+  "files": [
+    {
+      "id": "my1gn3fu43a370",
+      "name": "链接测试 [  -link-test123]",
+      "stored": "my1gn3fu43a370__链接测试 [  -link-test123]",
+      "size": 95,
+      "category": "other",
+      "uploader": "__smoke_test__",
+      "time": 1798110628081,
+      "type": "application/x-lamb-link"
+    }
+  ]
 }
