@@ -1,0 +1,51 @@
+/* 头像系统（个人主页 / 顶栏 / 文件卡片上传者 / 密码弹窗） */
+.profile-avatar { overflow: hidden; }
+.profile-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.profile-avatar.editable { cursor: pointer; transition: transform .18s ease, box-shadow .18s ease; }
+.profile-avatar.editable:hover { transform: scale(1.04); box-shadow: 0 0 0 2px rgba(255, 179, 71, .55), 0 12px 30px rgba(255, 106, 31, .42); }
+.profile-avatar-btn {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 148, 82, .35);
+  background: rgba(255, 138, 61, .12);
+  color: #ffd0a1;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all .16s ease;
+}
+.profile-avatar-btn:hover {
+  color: #1a1009;
+  background: linear-gradient(135deg, #ff7a33, #ffb347);
+  border-color: transparent;
+  box-shadow: 0 4px 14px rgba(255, 122, 51, .32);
+  transform: translateY(-1px);
+}
+.user-avatar.has-img { padding: 0; overflow: hidden; }
+.user-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 50%; }
+.uploader-link {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  vertical-align: middle;
+  max-width: 100%;
+}
+.uploader-av {
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 1;
+  color: #21130a;
+  background: radial-gradient(circle at 30% 25%, #ffd08a, #ff7a33 72%);
+}
+.uploader-av.has-img { background: #241a13; }
+.uploader-av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.uploader-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lock-uploader[data-deleted="1"] { cursor: default; }
+.lock-uploader[data-deleted="1"]:hover { transform: none; }
