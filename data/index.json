@@ -1,6 +1,16 @@
 {
   "files": [
     {
+      "id": "my1isdzd33ec88",
+      "name": "{!0!:__smoke_test__}.txt",
+      "stored": "my1isdzd33ec88__{!0!___smoke_test__}.txt",
+      "size": 3181,
+      "category": "other",
+      "uploader": "__smoke_test__",
+      "time": 1798114234312,
+      "type": "text/plain"
+    },
+    {
       "id": "my1hs1fe92f9af",
       "name": "{!0!:66213231}.txt",
       "stored": "my1hs1fe92f9af__{!0!_66213231}.txt",
