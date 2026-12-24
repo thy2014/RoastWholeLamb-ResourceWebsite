@@ -119,7 +119,7 @@
     if (!q) return;
     q.querySelectorAll(".uq-name").forEach((el) => {
       const parsed = parseName(el.textContent);
-      if (parsed) {
+      if (parsed && el.textContent !== parsed.clean) {
         el.textContent = parsed.clean;
         el.title = parsed.clean;
       }
@@ -233,8 +233,12 @@
       if (!lock) return;
       const spans = card.querySelectorAll(".file-sub span");
       if (spans && spans.length >= 5) {
-        spans[spans.length - 1].textContent = agoText(lock.ts);
-        spans[spans.length - 1].title = "上传时间：" + new Date(lock.ts).toLocaleString();
+        const last = spans[spans.length - 1];
+        const ago = agoText(lock.ts);
+        if (last.textContent !== ago) {
+          last.textContent = ago;
+          last.title = "上传时间：" + new Date(lock.ts).toLocaleString();
+        }
       }
       const nameEl = card.querySelector(".file-name");
       if (nameEl && !nameEl.querySelector(".lock-ico")) {
@@ -274,8 +278,39 @@
     tipTimer = setTimeout(() => el.classList.remove("show"), 2400);
   }
 
-  /* ---------- 拦住复制直链 / 未解锁兜底下载 ---------- */
+  async function downloadAfterUnlock(url, fname) {
+    try {
+      const res = await origFetch(url);
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const blob = await res.blob();
+      const obj = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = obj;
+      a.download = fname || "download";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(obj), 15000);
+    } catch (err) {
+      tip("下载失败，检查一下网络", true);
+    }
+  }
+
+  /* ---------- 拦住复制直链 / 下载按钮 / 未解锁兜底下载 ---------- */
   document.addEventListener("click", (e) => {
+    const dlBtn = e.target.closest && e.target.closest("[data-dl],[data-detail-dl]");
+    if (dlBtn) {
+      const id = dlBtn.getAttribute("data-dl") || dlBtn.getAttribute("data-detail-dl");
+      const lock = id && locks.get(id);
+      if (lock && !unlocked.has(id)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        askPassword(id, lock).then((ok) => {
+          if (ok) downloadAfterUnlock(dlBtn.getAttribute("href") || dlBtn.href, lock.clean);
+        });
+        return;
+      }
+    }
     const copy = e.target.closest && e.target.closest("[data-copy],[data-detail-copy]");
     if (copy) {
       const id = copy.getAttribute("data-copy") || copy.getAttribute("data-detail-copy");
