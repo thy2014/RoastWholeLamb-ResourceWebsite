@@ -88,7 +88,7 @@
   const origOpen = XMLHttpRequest.prototype.open;
   XMLHttpRequest.prototype.open = function (method, url) {
     this.__lambUrl = String(url || "");
-    if (/\/api\/upload\/complete(?:[?#]|$)/.test(this.__lambUrl) && xhrDesc && typeof xhrDesc.get === "function") {
+    if (/\/api\/upload(?:\/complete)?(?:[?#]|$)/.test(this.__lambUrl) && xhrDesc && typeof xhrDesc.get === "function") {
       const xhr = this;
       Object.defineProperty(xhr, "responseText", {
         configurable: true,
