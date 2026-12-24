@@ -1,6 +1,16 @@
 {
   "files": [
     {
+      "id": "my1hto9ra7762b",
+      "name": "个人主页点击测试.txt[   -key-1234,1798112612798,{__smoke_test__}]",
+      "stored": "my1hto9ra7762b__个人主页点击测试.txt[   -key-1234,1798112612798,{__smoke_test__}]",
+      "size": 5,
+      "category": "doc",
+      "uploader": "__smoke_test__",
+      "time": 1798112614608,
+      "type": "text/plain"
+    },
+    {
       "id": "my1htlkx6e4f6e",
       "name": "{!0!:__smoke_test__}.txt",
       "stored": "my1htlkx6e4f6e__{!0!___smoke_test__}.txt",
