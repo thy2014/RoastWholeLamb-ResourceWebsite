@@ -27,13 +27,15 @@ window.SITE_CONFIG = {
   },
 };
 
-// 文件密码 + 上传前挑选：按需挂载样式与脚本（不改 index.html）
+// 文件密码 + 上传前挑选 + 链接资源：按需挂载样式与脚本（不改 index.html）
 (function () {
-  // lock.js 必须在 app.js 之前同步执行，才能拦住列表/下载请求
+  // lock.js / link.js 必须在 app.js 之前同步执行，才能拦住列表/下载请求
   document.write(
     '<link rel="stylesheet" href="lock.css?v=1" />' +
     '<link rel="stylesheet" href="pick.css?v=2" />' +
-    '<script src="lock.js?v=5"><\/script>'
+    '<link rel="stylesheet" href="link.css?v=1" />' +
+    '<script src="lock.js?v=5"><\/script>' +
+    '<script src="link.js?v=1"><\/script>'
   );
   var js = document.createElement("script");
   js.src = "pick.js?v=2";
