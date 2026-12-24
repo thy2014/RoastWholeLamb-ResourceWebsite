@@ -35,7 +35,7 @@ window.SITE_CONFIG = {
     '<link rel="stylesheet" href="pick.css?v=2" />' +
     '<link rel="stylesheet" href="link.css?v=1" />' +
     '<script src="lock.js?v=5"><\/script>' +
-    '<script src="link.js?v=1"><\/script>'
+    '<script src="link.js?v=2"><\/script>'
   );
   var js = document.createElement("script");
   js.src = "pick.js?v=2";

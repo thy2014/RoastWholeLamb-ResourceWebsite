@@ -45,6 +45,7 @@
         if (l.clean && f.name !== l.clean) { f.name = l.clean; changed = true; }
       }
     });
+    if (changed) prefetchLinkUrls();
     return json;
   }
 
@@ -76,7 +77,7 @@
     "docs.google.com", "youtube.com", "youtu.be", "bilibili.com", "b23.tv", "zhihu.com",
     "weibo.com", "tieba.baidu.com", "mp.weixin.qq.com", "qq.com", "taobao.com", "jd.com",
   ];
-  const BAD_EXT = ["html", "htm", "xhtml", "shtml", "php", "asp", "aspx", "jsp", "shtml"];
+  const BAD_EXT = ["html", "htm", "xhtml", "shtml", "php", "asp", "aspx", "jsp", "do", "action"];
   const OK_EXT = [
     "zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "exe", "msi", "apk", "ipa", "dmg", "iso", "img", "bin",
     "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "csv", "epub", "mobi",
@@ -359,21 +360,33 @@
     return ent.url;
   }
 
+  function prefetchLinkUrls() {
+    links.forEach((ent, id) => {
+      if (!ent.url) getLinkUrl(id).catch(() => {});
+    });
+  }
+
+  function fireExternal(url, fname) {
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = fname || "";
+    a.target = "_blank";
+    a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
   async function openLinkResource(id, btn) {
     const ent = links.get(id);
     if (!ent) return;
+    // 已经预取过链接：同步触发，避免浏览器拦截异步弹窗
+    if (ent.url) { fireExternal(ent.url, ent.clean); return; }
     const old = btn ? btn.textContent : "";
     if (btn) btn.textContent = "正在解析…";
     try {
       const url = await getLinkUrl(id);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = ent.clean || "";
-      a.target = "_blank";
-      a.rel = "noopener";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+      fireExternal(url, ent.clean);
       if (btn) btn.textContent = old || "↓ 下载";
     } catch (err) {
       if (btn) btn.textContent = old || "↓ 下载";
