@@ -1,0 +1,6 @@
+{
+  "__lamb_profile__": 1,
+  "username": "__smoke_pf__",
+  "bio": "",
+  "createdAt": 1798112249439
+}
