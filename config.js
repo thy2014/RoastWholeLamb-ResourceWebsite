@@ -30,4 +30,27 @@ window.SITE_CONFIG = {
   js.src = "pick.js?v=2";
   js.async = false;
   document.head.appendChild(js);
+
+  // 右上角用户名也能点开自己的主页
+  try {
+    var st = document.createElement("style");
+    st.textContent = "#authArea .user-chip{cursor:pointer}#authArea .user-chip>span{text-decoration:underline dotted rgba(255,184,119,.55);text-underline-offset:2px}#authArea .user-chip:hover>span{color:#ffd7b0}";
+    document.head.appendChild(st);
+    document.addEventListener("click", function (e) {
+      var t = e.target;
+      var chip = t && t.closest && t.closest("#authArea .user-chip");
+      if (!chip || (t.closest && t.closest("#logoutBtn"))) return;
+      if (!window.__lambProfile || typeof window.__lambProfile.open !== "function") return;
+      var u = localStorage.getItem("lamb_user");
+      if (!u) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      window.__lambProfile.open(u);
+    }, true);
+    var mo = new MutationObserver(function () {
+      var chip = document.querySelector("#authArea .user-chip");
+      if (chip && !chip.title) chip.title = "点开看我的主页";
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
+  } catch (_) {}
 })();
