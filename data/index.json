@@ -1,6 +1,16 @@
 {
   "files": [
     {
+      "id": "my1hl74bbf6dd5",
+      "name": "主页列表测试.txt",
+      "stored": "my1hl74bbf6dd5__主页列表测试.txt",
+      "size": 6,
+      "category": "doc",
+      "uploader": "__smoke_test__",
+      "time": 1798112219357,
+      "type": "text/plain"
+    },
+    {
       "id": "my1hl4qldb9c2a",
       "name": "个人主页测试.txt[   -key-1234,1798112214172,{__smoke_test__}]",
       "stored": "my1hl4qldb9c2a__个人主页测试.txt[   -key-1234,1798112214172,{__smoke_test__}]",
