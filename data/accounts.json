@@ -41,6 +41,12 @@
       "hash": "9c12dde870cadb782e835911bf974e2ba91b2f33e9f5f46af6daf467b875fc04",
       "iter": 15000,
       "created": 1797925780122
+    },
+    "__smoke_pf__": {
+      "salt": "fccf0295bebbda4255c5696240b2b607",
+      "hash": "131fd0c7e0ff2b6f7a4e0b99ae1b2de34ac9c5c52208a89d57b8fa87ad662454",
+      "iter": 15000,
+      "created": 1798112248030
     }
   }
 }
