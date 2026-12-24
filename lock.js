@@ -1,19 +1,40 @@
 /* 文件密码（前端约定版）：
- * 文件名末尾格式：[   -key-密码,{上传时间戳}]
+ * 文件名末尾格式：[   -key-密码,时间戳,{上传者账户名}]（兼容旧格式 [   -key-密码,时间戳]）
  * 页面显示/下载时去掉后缀，用时间戳显示上传了多久，下载前校验密码。
  * 注意：密码是明文写在文件名里的，只能防误下，不能防查看接口的人。
  */
 (() => {
   "use strict";
-  const SUFFIX_RE = /^(.*)\[\s*-key-(.+?),\s*\{?(\d+)\}?\]$/;
-  const locks = new Map(); // id -> { pw, ts, clean, origName }
+  // 兼容旧格式 [   -key-密码,时间戳] 和新格式 [   -key-密码,时间戳,{上传者}]
+  const SUFFIX_RE = /^(.*)\[\s*-key-(.+?),\s*\{?(\d+)\}?(?:,\s*\{?([^}\]]*?)\}?)?\s*\]$/;
+
+  // 上传前自动给 pick.js 生成的密码后缀补上 {上传者账户名}
+  // [   -key-密码,时间戳] -> [   -key-密码,时间戳,{账户名}]
+  try {
+    const OrigFile = window.File;
+    if (OrigFile && !OrigFile.__lambPatched) {
+      const WrappedFile = function (bits, name, opts) {
+        let n = String(name || "");
+        if (/\[\s*-key-[^\]]+\]\s*$/.test(n) && !/,\s*\{[^}]*\}\s*\]\s*$/.test(n)) {
+          const user = (localStorage.getItem("lamb_user") || "").trim().replace(/[{}[\]]/g, "");
+          if (user) n = n.replace(/\]\s*$/, `,{${user}}]`);
+        }
+        return new OrigFile(bits, n, opts);
+      };
+      WrappedFile.prototype = OrigFile.prototype;
+      try { Object.setPrototypeOf(WrappedFile, OrigFile); } catch (_) {}
+      WrappedFile.__lambPatched = true;
+      window.File = WrappedFile;
+    }
+  } catch (_) {}
+  const locks = new Map(); // id -> { pw, ts, clean, uploader, origName }
   const unlocked = new Set();
   let lastListFiles = [];
 
   function parseName(name) {
     const m = SUFFIX_RE.exec(String(name || ""));
     if (!m) return null;
-    return { clean: m[1], pw: m[2], ts: Number(m[3]) };
+    return { clean: m[1], pw: m[2], ts: Number(m[3]), user: (m[4] || "").trim() };
   }
 
   function registerFile(f) {
@@ -25,6 +46,8 @@
       pw: prev.pw || parsed.pw,
       ts: prev.ts || parsed.ts,
       clean: prev.clean || parsed.clean,
+      user: prev.user || parsed.user || "",
+      uploader: f.uploader || parsed.user || prev.uploader || "",
       origName: f.name,
     });
     if (f.id) {
@@ -113,7 +136,6 @@
     return origOpen.apply(this, arguments);
   };
 
-  // 上传队列里也别把文件名后缀露出来
   function cleanQueue() {
     const q = document.getElementById("uploadQueue");
     if (!q) return;
@@ -141,6 +163,7 @@
           <p id="lockSub" class="lock-sub"></p>
         </div>
       </div>
+      <button type="button" id="lockUploader" class="lock-uploader" hidden></button>
       <input id="lockInput" class="lock-input" type="password" maxlength="64" placeholder="输入下载密码" autocomplete="off" />
       <p id="lockErr" class="lock-err" hidden></p>
       <div class="lock-foot">
@@ -153,6 +176,7 @@
   const lockInput = document.getElementById("lockInput");
   const lockErr = document.getElementById("lockErr");
   const lockSub = document.getElementById("lockSub");
+  const lockUploader = document.getElementById("lockUploader");
   let lockResolve = null;
   let lockCurrentId = null;
 
@@ -185,6 +209,15 @@
       lockResolve = resolve;
       lockCurrentId = id;
       lockSub.textContent = `「${lock.clean}」已设置下载密码`;
+      const up = lock.uploader || lock.user || "";
+      if (up) {
+        lockUploader.hidden = false;
+        lockUploader.dataset.profileUser = up;
+        lockUploader.textContent = `👤 上传者：${up} · 点开看 TA 的主页`;
+      } else {
+        lockUploader.hidden = true;
+        delete lockUploader.dataset.profileUser;
+      }
       lockInput.value = "";
       lockErr.hidden = true;
       modal.hidden = false;
