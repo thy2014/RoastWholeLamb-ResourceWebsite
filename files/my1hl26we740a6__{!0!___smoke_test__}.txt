@@ -1,1 +1,0 @@
-{"__lamb_profile__": 1, "username": "__smoke_test__", "bio": "", "createdAt": 1798100000000}
