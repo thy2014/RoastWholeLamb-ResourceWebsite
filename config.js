@@ -23,9 +23,11 @@ window.SITE_CONFIG = {
     '<link rel="stylesheet" href="link.css?v=1" />' +
     '<link rel="stylesheet" href="profile.css?v=1" />' +
     '<link rel="stylesheet" href="avatar.css?v=1" />' +
+    '<link rel="stylesheet" href="settings.css?v=1" />' +
     '<script src="lock.js?v=7"><\/script>' +
     '<script src="link.js?v=2"><\/script>' +
-    '<script src="profile.js?v=2"><\/script>'
+    '<script src="profile.js?v=2"><\/script>' +
+    '<script src="settings.js?v=1"><\/script>'
   );
   var js = document.createElement("script");
   js.src = "pick.js?v=2";
