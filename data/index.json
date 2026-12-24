@@ -1,3 +1,14 @@
 {
-  "files": []
+  "files": [
+    {
+      "id": "my1hl26we740a6",
+      "name": "{!0!:__smoke_test__}.txt",
+      "stored": "my1hl26we740a6__{!0!___smoke_test__}.txt",
+      "size": 92,
+      "category": "other",
+      "uploader": "__smoke_test__",
+      "time": 1798112212744,
+      "type": "text/plain"
+    }
+  ]
 }
