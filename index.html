@@ -73,74 +73,173 @@
 </main>
 
 <footer class="footer">
-  <div class="footer-inner">
-    <div class="footer-left">
-      <span>烤全羊资源站</span>
-      <span class="dot">·</span>
-      <a href="https://github.com/thy2014/RoastWholeLamb-ResourceWebsite" target="_blank" rel="noopener">源码仓库</a>
-      <span class="dot">·</span>
-      <span id="netState" class="net-state">正在连接后端…</span>
-    </div>
-  </div>
+  <span>烤全羊资源站</span>
+  <span class="dot">·</span>
+  <a href="https://github.com/thy2014/RoastWholeLamb-ResourceWebsite" target="_blank" rel="noopener">源码仓库</a>
+  <span class="dot">·</span>
+  <span id="backendState" class="muted">后端检测中…</span>
 </footer>
 
-<!-- 登录 / 注册 -->
 <div id="authModal" class="modal" hidden>
-  <div class="modal-backdrop" data-close-modal></div>
+  <div class="modal-backdrop" data-close="1"></div>
   <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="authTitle">
-    <button class="modal-close" data-close-modal aria-label="关闭">×</button>
-    <div class="modal-head">
-      <h2 id="authTitle">登录</h2>
-      <p id="authSub">登录后就能上传资源</p>
-    </div>
-    <form id="authForm" autocomplete="off">
+    <button class="modal-close" data-close="1" aria-label="关闭">×</button>
+    <h2 id="authTitle">登录</h2>
+    <p class="modal-sub" id="authSub">用户名和密码就行，没账号先注册一个</p>
+    <form id="authForm" autocomplete="on">
       <label class="field">
         <span>用户名</span>
-        <input id="authUser" type="text" maxlength="24" placeholder="2-24 位，字母数字下划线" required />
+        <input id="usernameInput" name="username" type="text" required minlength="2" maxlength="20" placeholder="2-20 个字符，中文也行" autocomplete="username" />
       </label>
       <label class="field">
         <span>密码</span>
-        <input id="authPass" type="password" maxlength="64" placeholder="至少 4 位" required />
+        <input id="passwordInput" name="password" type="password" required minlength="4" maxlength="64" placeholder="至少 4 位" autocomplete="current-password" />
       </label>
-      <p id="authErr" class="form-err" hidden></p>
-      <button id="authSubmit" class="btn btn-primary btn-block" type="submit">登录</button>
-      <p class="auth-switch" id="authSwitch"></p>
+      <p class="form-error" id="authError" hidden></p>
+      <button type="submit" class="btn btn-primary btn-block" id="authSubmit">登录</button>
     </form>
+    <p class="modal-switch">
+      <span id="switchText">还没有账号？</span>
+      <button type="button" id="switchMode" class="link-btn">注册一个</button>
+    </p>
   </div>
 </div>
 
-<!-- 上传资源 -->
-<div id="uploadModal" class="modal" hidden>
-  <div class="modal-backdrop" data-close-modal></div>
-  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="uploadTitle">
-    <button class="modal-close" data-close-modal aria-label="关闭">×</button>
-    <div class="modal-head">
-      <h2 id="uploadTitle">上传资源</h2>
-      <p id="uploadSub">单文件最大 20 MB · 支持多选、分片与自动压缩</p>
+<div id="selBar" class="sel-bar" hidden>
+  <span class="sel-count" id="selCount">已选 0 个</span>
+  <button type="button" class="sel-btn sel-dl" id="selDownload">批量下载</button>
+  <button type="button" class="sel-btn" id="selClear">取消选择</button>
+</div>
+
+<div id="uploadModal" class="upload-modal" hidden>
+  <div class="upload-backdrop" data-upload-min="1"></div>
+  <div class="upload-card" role="dialog" aria-modal="true" aria-labelledby="uploadTitle">
+    <div class="upload-head">
+      <div class="upload-head-main">
+        <div class="upload-head-icon" aria-hidden="true">📤</div>
+        <div>
+          <h2 id="uploadTitle">上传资源</h2>
+          <p class="upload-sub" id="uploadSub">单文件最大 20 MB · 支持多选、分片与自动压缩</p>
+        </div>
+      </div>
+      <button type="button" class="upload-close" id="uploadClose" aria-label="最小化并关闭" title="收起">×</button>
     </div>
 
-    <div id="dropZone" class="drop-zone">
-      <div class="drop-icon">📦</div>
-      <p class="drop-title">把文件拖进来，或者点这里选</p>
-      <p class="drop-sub">单个文件最大 20 MB · 支持多选 · 传上去别人就能下</p>
-      <p class="drop-sub">也可以把文件拖到页面任意位置，或者直接 Ctrl+V 粘贴</p>
-      <input id="fileInput" type="file" multiple hidden />
+    <div class="upload-body">
+      <div id="uploadDrop" class="upload-drop" tabindex="0" role="button" aria-label="选择文件上传">
+        <span class="upload-drop-line" aria-hidden="true"></span>
+        <div class="upload-drop-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 16V4" />
+            <path d="M7 9l5-5 5 5" />
+            <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
+          </svg>
+        </div>
+        <p class="upload-drop-title">把文件拖到这里，或点击选择</p>
+        <p class="upload-drop-sub">松手就开始传，不用点确认</p>
+        <div class="upload-drop-chips">
+          <span>可多选</span>
+          <span>页面任意位置可拖</span>
+          <span>Ctrl + V 粘贴</span>
+        </div>
+        <input id="fileInput" type="file" multiple hidden />
+      </div>
+
+      <div class="upload-meta" hidden>
+        <label class="meta-field">
+          <span>简介 <em>显示在文件卡片上，一句话就够</em></span>
+          <input id="summaryInput" type="text" maxlength="120" placeholder="比如：XX 游戏整合包，解压就能玩 / 高清壁纸合集" autocomplete="off" />
+        </label>
+        <label class="meta-field">
+          <span>介绍 <em>点开文件卡片时弹出，支持 Markdown，会存成 .md 文件</em></span>
+          <textarea id="introInput" rows="4" placeholder="详细写怎么用、注意什么…&#10;&#10;可以放链接：[官网](https://example.com)&#10;也可以放图片：![截图](https://example.com/a.png)"></textarea>
+        </label>
+        <div class="meta-row">
+          <span class="meta-hint">这一批上传的文件共用这份简介和介绍，不填也行</span>
+          <button type="button" class="btn btn-ghost meta-preview-btn" id="introPreviewBtn">预览介绍</button>
+        </div>
+        <div id="introPreview" class="md-body intro-preview" hidden></div>
+      </div>
+
+      <div id="uploadStatus" class="upload-status" hidden>
+        <div class="upload-ring" aria-hidden="true">
+          <svg viewBox="0 0 80 80">
+            <defs>
+              <linearGradient id="uploadRingGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#ffd08a" />
+                <stop offset="55%" stop-color="#ff8a3d" />
+                <stop offset="100%" stop-color="#ff5a1a" />
+              </linearGradient>
+            </defs>
+            <circle class="upload-ring-bg" cx="40" cy="40" r="34" />
+            <circle class="upload-ring-fg" id="uploadRingFg" cx="40" cy="40" r="34" />
+          </svg>
+          <b id="uploadRingText">0%</b>
+        </div>
+        <div class="upload-status-info">
+          <div class="upload-status-line">
+            <strong id="uploadStatText">准备上传</strong>
+            <span id="uploadBatchCount" class="upload-batch">0 / 0</span>
+          </div>
+          <div class="upload-metrics">
+            <span>速度 <b id="uploadSpeed">—</b></span>
+            <span>剩余 <b id="uploadEta">—</b></span>
+            <span>已完成 <b id="uploadDoneCount">0</b></span>
+          </div>
+        </div>
+        <button type="button" class="upload-cancel-all" id="uploadCancelAll">全部取消</button>
+      </div>
+
+      <div class="upload-list-head" id="uploadListHead" hidden>
+        <span>文件队列</span>
+        <span class="upload-list-tools">
+          <span class="upload-list-count" id="uploadListCount"></span>
+          <button type="button" class="upload-clear-done" id="uploadClearDone" hidden>清除已完成</button>
+        </span>
+      </div>
+      <div id="uploadQueue" class="upload-list"></div>
+      <div id="uploadListEmpty" class="upload-list-empty">
+        <span class="upload-list-empty-ico">🫙</span>
+        <span>队列还是空的，选几个文件进来吧</span>
+      </div>
     </div>
 
-    <div id="uploadQueue" class="upload-queue" hidden></div>
-    <div id="uploadOverall" class="upload-overall" hidden></div>
-    <div id="uploadErr" class="form-err" hidden></div>
+    <div class="upload-foot">
+      <button type="button" class="upload-add-btn" id="uploadAddBtn">＋ 继续添加文件</button>
+      <button type="button" class="upload-done-btn" id="uploadDoneBtn">完成</button>
+    </div>
   </div>
 </div>
 
-<!-- 图片预览 -->
-<div id="imgModal" class="img-modal" hidden>
-  <div class="img-backdrop" data-img-close></div>
-  <div class="img-card">
-    <button class="img-close" data-img-close aria-label="关闭">×</button>
-    <img id="imgPreview" alt="" />
-    <div id="imgCaption" class="img-caption"></div>
+<button type="button" id="uploadMini" class="upload-mini" hidden>
+  <span class="upload-mini-spin" aria-hidden="true"></span>
+  <span class="upload-mini-text">
+    <b>正在上传</b>
+    <em id="uploadMiniText">0%</em>
+  </span>
+</button>
+
+<div id="dropOverlay" class="drop-overlay" hidden>
+  <div class="drop-overlay-card">
+    <div class="drop-overlay-icon">📥</div>
+    <strong>松手就上传</strong>
+    <span>文件会存进云端，传完别人就能下</span>
   </div>
+</div>
+
+<div id="detailModal" class="modal detail-modal" hidden>
+  <div class="modal-backdrop" data-detail-close="1"></div>
+  <div class="modal-card detail-card" role="dialog" aria-modal="true" aria-label="资源介绍">
+    <button class="modal-close" data-detail-close="1" aria-label="关闭">×</button>
+    <div id="detailHead" class="detail-head"></div>
+    <div id="detailBody" class="md-body detail-body"></div>
+  </div>
+</div>
+
+<div id="lightbox" class="lightbox" hidden>
+  <div class="lightbox-backdrop" data-lightbox-close="1"></div>
+  <img id="lightboxImg" alt="" />
+  <button class="lightbox-close" data-lightbox-close="1" aria-label="关闭">×</button>
 </div>
 
 <div id="toast" class="toast" hidden></div>
