@@ -1,0 +1,7 @@
+/* 修复：顶栏与遮罩同时使用 backdrop-filter 时，Chromium 会把全屏预览弹窗合成到页面下层。
+   预览打开期间临时关掉这两处毛玻璃，弹窗就能稳定显示在最上层。 */
+body.pv-open .topbar,
+body.pv-open .pv-backdrop {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
