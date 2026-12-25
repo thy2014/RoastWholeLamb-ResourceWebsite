@@ -24,10 +24,13 @@ window.SITE_CONFIG = {
     '<link rel="stylesheet" href="profile.css?v=1" />' +
     '<link rel="stylesheet" href="avatar.css?v=1" />' +
     '<link rel="stylesheet" href="settings.css?v=1" />' +
+    '<link rel="stylesheet" href="preview.css?v=1" />' +
     '<script src="lock.js?v=7"><\/script>' +
     '<script src="link.js?v=2"><\/script>' +
     '<script src="profile.js?v=2"><\/script>' +
-    '<script src="settings.js?v=1"><\/script>'
+    '<script src="settings.js?v=1"><\/script>' +
+    '<script src="upload-opt.js?v=1"><\/script>' +
+    '<script src="preview.js?v=1"><\/script>'
   );
   var js = document.createElement("script");
   js.src = "pick.js?v=2";
@@ -42,7 +45,8 @@ window.SITE_CONFIG = {
     document.addEventListener("click", function (e) {
       var t = e.target;
       var chip = t && t.closest && t.closest("#authArea .user-chip");
-      if (!chip || (t.closest && t.closest("#logoutBtn"))) return;
+      if (!chip) return;
+      if (t.closest && t.closest("#logoutBtn")) return;
       if (!window.__lambProfile || typeof window.__lambProfile.open !== "function") return;
       var u = localStorage.getItem("lamb_user");
       if (!u) return;
