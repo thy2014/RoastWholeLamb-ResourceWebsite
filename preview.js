@@ -17,6 +17,8 @@
   const coverUrlCache = new Map();   // id -> 第 10 帧封面用 blob URL
   const imageUrlCache = new Map();   // id -> 图片 blob URL
   const imagePending = new Map();
+  const storedCoverCache = new Map(); // 封面记录 id -> blob URL
+  const storedCoverPending = new Map();
 
   let previewModal = null;
   let previewFrame = null;
@@ -144,6 +146,42 @@
     return p;
   }
 
+  function galleryApi() {
+    return window.__lambGallery || null;
+  }
+
+  async function getStoredCoverUrl(record, type) {
+    if (!record || !record.id) throw new Error("没有封面记录");
+    const cacheKey = record.id;
+    if (storedCoverCache.has(cacheKey)) return storedCoverCache.get(cacheKey);
+    if (storedCoverPending.has(cacheKey)) return storedCoverPending.get(cacheKey);
+    const gallery = galleryApi();
+    const urls = gallery && gallery.coverUrls ? gallery.coverUrls(record) : [downloadUrl(record.id)];
+    const p = (async () => {
+      let lastErr = null;
+      for (const url of urls) {
+        try {
+          // 先走 GitHub raw/CDN，失败再回退 /api/download；封面记录自带 type，避免无扩展名被 nosniff 拦
+          const res = await fetch(url, { cache: "force-cache" });
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          const buf = await res.arrayBuffer();
+          if (!buf || !buf.byteLength) throw new Error("封面为空");
+          const mime = record.type || (type === "html" ? "image/png" : "image/jpeg");
+          const blob = new Blob([buf], { type: mime });
+          const obj = URL.createObjectURL(blob);
+          storedCoverCache.set(cacheKey, obj);
+          return obj;
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+      throw lastErr || new Error("封面加载失败");
+    })();
+    storedCoverPending.set(cacheKey, p);
+    p.then(() => storedCoverPending.delete(cacheKey)).catch(() => storedCoverPending.delete(cacheKey));
+    return p;
+  }
+
   /* ---------------- 封面 ---------------- */
 
   function fitIframe(cover, iframe) {
@@ -155,7 +193,7 @@
     iframe.style.height = COVER_H + "px";
   }
 
-  function makeCover(type, id, locked) {
+  function makeCover(type, id, locked, storedCover) {
     const cover = document.createElement("div");
     cover.className = "file-cover " + type + "-cover";
     cover.dataset.coverId = id;
@@ -165,6 +203,21 @@
       cover.classList.add("locked");
       const label = type === "html" ? "带密码，无法预览封面" : "带密码，封面已锁定";
       cover.innerHTML = '<div class="cover-locked"><span>🔒</span><b>' + label + "</b></div>";
+      return cover;
+    }
+
+    if (storedCover && storedCover.id) {
+      cover.classList.add("stored-cover");
+      cover.dataset.storedCover = storedCover.id;
+      if (type === "image") {
+        cover.dataset.prev = id;
+        cover.title = "点一下预览大图";
+      } else {
+        cover.title = "点一下预览 HTML";
+      }
+      cover.innerHTML =
+        '<div class="cover-loading"><span class="cover-spin"></span>加载封面…</div>' +
+        '<img class="cover-img" alt="" draggable="false" />';
       return cover;
     }
 
@@ -237,6 +290,23 @@
     const type = cover.dataset.coverType;
     if (!id) return;
 
+    if (cover.dataset.storedCover) {
+      const img = cover.querySelector(".cover-img");
+      if (!img) return;
+      const gallery = galleryApi();
+      const rec = (gallery && gallery.getCover && gallery.getCover(id)) || { id: cover.dataset.storedCover };
+      try {
+        const url = await getStoredCoverUrl(rec, type);
+        if (!cover.isConnected) return;
+        img.onload = () => { cover.classList.add("ready"); };
+        img.onerror = () => failCover(cover, "封面读取失败");
+        img.src = url;
+      } catch (err) {
+        failCover(cover, (err && err.message) || "封面读取失败");
+      }
+      return;
+    }
+
     if (type === "image") {
       const img = cover.querySelector(".cover-img");
       if (!img) return;
@@ -296,11 +366,21 @@
     }
 
     const locked = isLocked(id);
+    const gallery = galleryApi();
+    const storedCover = !locked && gallery && gallery.getCover ? gallery.getCover(id) : null;
+
+    // 刚上传完、预存封面还在后台生成：先别退回实时封面，等 lamb:cover-ready 再决定
+    if (!locked && !storedCover && gallery && gallery.isCoverPending && gallery.isCoverPending(id)) {
+      card.dataset.pvWait = id;
+      return;
+    }
+
+    delete card.dataset.pvWait;
     card.dataset.pvDone = "1";
     card.classList.add("has-cover");
 
     // 封面插到文件信息上方
-    const cover = makeCover(type, id, locked);
+    const cover = makeCover(type, id, locked, storedCover);
     const head = card.querySelector(".file-head");
     if (head) card.insertBefore(cover, head);
     else card.insertBefore(cover, card.firstChild);
@@ -330,8 +410,42 @@
   }
 
   function scanGrid() {
-    document.querySelectorAll("#fileGrid .file-card").forEach(enhanceCard);
+    document.querySelectorAll("#fileGrid .file-card").forEach((card) => {
+      if (card.classList.contains("feed-hidden")) return;
+      enhanceCard(card);
+    });
   }
+
+  function refreshStoredCover(card, id) {
+    if (!card || !card.isConnected) return;
+    const gallery = galleryApi();
+    const cover = gallery && gallery.getCover ? gallery.getCover(id) : null;
+    if (!cover) return;
+    const old = card.querySelector(".file-cover");
+    if (old && old.classList.contains("stored-cover")) return;
+    if (old) old.remove();
+    delete card.dataset.pvDone;
+    enhanceCard(card);
+  }
+
+  window.addEventListener("lamb:cover-ready", (e) => {
+    const id = e && e.detail && e.detail.id;
+    if (!id) return;
+    const cards = document.querySelectorAll("#fileGrid .file-card");
+    cards.forEach((card) => {
+      if (card.dataset.id !== String(id)) return;
+      if (card.classList.contains("feed-hidden")) return;
+      if (e.detail.cover) refreshStoredCover(card, id);
+      else if (card.dataset.pvWait) {
+        delete card.dataset.pvWait;
+        enhanceCard(card);
+      }
+    });
+  });
+
+  window.addEventListener("lamb:cards-shown", () => {
+    scanGrid();
+  });
 
   /* ---------------- 全屏 HTML 预览 ---------------- */
 
