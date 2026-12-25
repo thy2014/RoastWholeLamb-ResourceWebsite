@@ -1,6 +1,18 @@
 {
   "files": [
     {
+      "id": "my2yo1fob9dce1",
+      "name": "__pv_big__.txt",
+      "stored": "my2yo1fob9dce1____pv_big__.txt",
+      "size": 819200,
+      "category": "doc",
+      "uploader": "__smoke_test__",
+      "time": 1798201371589,
+      "encoding": "gzip",
+      "packedSize": 830,
+      "type": "text/plain"
+    },
+    {
       "id": "my2ynung5ca4b7",
       "name": "__pv_small__.txt",
       "stored": "my2ynung5ca4b7____pv_small__.txt",
