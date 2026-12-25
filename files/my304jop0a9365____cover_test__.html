@@ -1,9 +1,0 @@
-<!doctype html><html><head><meta charset="utf-8"><style>
-html,body{margin:0;height:100%;overflow:hidden;background:#121a2b;color:#7df9ff;font-family:sans-serif}
-#box{position:absolute;inset:40px;border:2px solid #7df9ff;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px}
-h1{font-size:64px;margin:0;letter-spacing:6px;text-shadow:0 0 24px #7df9ff}
-</style></head><body><div id="box"><canvas id="cv" width="300" height="120"></canvas><h1>COVER TEST</h1></div>
-<script>
-const c=document.getElementById('cv'),x=c.getContext('2d');let t=0;
-function draw(){t++;x.fillStyle='#121a2b';x.fillRect(0,0,300,120);x.fillStyle='#ffb057';x.beginPath();x.arc(30+Math.min(t,10)*24,60,26,0,7);x.fill();requestAnimationFrame(draw)}draw();
-</script></body></html>
