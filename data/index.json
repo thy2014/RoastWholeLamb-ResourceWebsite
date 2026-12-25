@@ -1,6 +1,16 @@
 {
   "files": [
     {
+      "id": "my2ynung5ca4b7",
+      "name": "__pv_small__.txt",
+      "stored": "my2ynung5ca4b7____pv_small__.txt",
+      "size": 50000,
+      "category": "doc",
+      "uploader": "__smoke_test__",
+      "time": 1798201362767,
+      "type": "text/plain"
+    },
+    {
       "id": "my2y7mr045829c",
       "name": "__pv_test__.png",
       "stored": "my2y7mr045829c____pv_test__.png",
