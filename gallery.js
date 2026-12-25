@@ -1,6 +1,6 @@
 /* 烤全羊资源站 · 预存封面 + 25 个一批展示（纯前端，不改后端）
  *
- * 1) 列表通道：优先走 GitHub raw 的 data/index.json（比 Netlify 函数快），失败再回退 /api/list；
+ * 1) 列表通道：/api/list 拿最新数据，20 秒内同一会话用 sessionStorage 缓存；
  *    同时把隐藏的封面文件（<原文件id>:<原文件名>   67679178）从列表里拆出来，存成 id -> 封面记录 的映射。
  * 2) 封面：上传完图片 / HTML 后，后台用现有 /api/upload 存一份不 gzip 的封面文件：
  *    - 图片：原图字节原样存一份（无压缩、不重新编码）
@@ -34,7 +34,7 @@
   const coverPending = new Set(); // 正在生成封面的原文件 id
   let coverQueue = [];
   let coverWorking = false;
-  let lastIndexWrite = 0;       // 刚上传完几秒内不走 raw 快照，避免读到旧索引
+  let lastIndexWrite = 0;
 
   /* ---------------- 基础工具 ---------------- */
 
@@ -106,7 +106,7 @@
     return Date.now().toString(36) + rnd;
   }
 
-  /* ---------------- 列表：封面拆分 + 快速通道 ---------------- */
+  /* ---------------- 列表：封面拆分 + 短缓存 ---------------- */
 
   function splitList(data) {
     if (!data || !Array.isArray(data.files)) return data;
@@ -121,23 +121,39 @@
         files.push(f);
       }
     });
-    // 合并而不是清空：raw 索引偶尔比刚上传的封面晚一点，别把当前页刚拿到的封面映射弄丢
     nextMap.forEach((v, k) => coverMap.set(k, v));
     return Object.assign({}, data, { ok: true, files });
   }
 
-  async function fetchRawIndex() {
-    if (!RAW_BASE) return null;
-    if (Date.now() - lastIndexWrite < 6000) return null;
+  const LIST_CACHE_KEY = "lamb_list_cache_v1";
+  const LIST_CACHE_TTL = 20000;
+  let bypassListCache = false;
+
+  function readListCache() {
+    if (bypassListCache) return null;
     try {
-      const res = await pristineFetch(`${RAW_BASE}/data/index.json?t=${Date.now()}`, { cache: "no-store" });
-      if (!res.ok) return null;
-      const data = await res.json();
-      if (data && data.files && Array.isArray(data.files)) return data;
-    } catch (_) {}
-    return null;
+      const raw = sessionStorage.getItem(LIST_CACHE_KEY);
+      if (!raw) return null;
+      const box = JSON.parse(raw);
+      if (!box || !box.t || Date.now() - box.t > LIST_CACHE_TTL) return null;
+      if (!box.data || !Array.isArray(box.data.files)) return null;
+      return box.data;
+    } catch (_) { return null; }
   }
 
+  function writeListCache(data) {
+    if (bypassListCache) { bypassListCache = false; return; }
+    try {
+      sessionStorage.setItem(LIST_CACHE_KEY, JSON.stringify({ t: Date.now(), data }));
+    } catch (_) {}
+  }
+
+  function clearListCache() {
+    try { sessionStorage.removeItem(LIST_CACHE_KEY); } catch (_) {}
+  }
+
+  // 列表接口每次都从 /api/list 拿最新数据（GitHub raw 索引可能被缓存成旧版本）；
+  // 同一次会话 20 秒内重复读取用 sessionStorage 缓存，避免刷新/切页反复等 Netlify 函数。
   const origFetch = window.fetch.bind(window);
   window.fetch = async function (input, init) {
     const url = typeof input === "string" ? input : (input && input.url) || "";
@@ -146,23 +162,24 @@
     const isStaticIndex = method === "GET" && /(?:^|\/)data\/index\.json(?:[?#]|$)/.test(url);
     if (!isApiList && !isStaticIndex) return origFetch(input, init);
 
-    let data = null;
-    let res = null;
-
     if (isApiList) {
-      // 快速通道：GitHub raw 索引（少一次 Netlify 函数冷启动）
-      data = await fetchRawIndex();
-      if (!data) {
-        res = await origFetch(input, init);
-        if (!res.ok) return res;
-        try { data = await res.json(); } catch (_) { return res; }
+      const cached = readListCache();
+      if (cached) {
+        const processed = splitList(cached);
+        return new Response(JSON.stringify(processed), {
+          status: 200,
+          statusText: "OK",
+          headers: { "content-type": "application/json; charset=utf-8" },
+        });
       }
-    } else {
-      res = await origFetch(input, init);
-      if (!res.ok) return res;
-      try { data = await res.json(); } catch (_) { return res; }
     }
 
+    const res = await origFetch(input, init);
+    if (!res.ok) return res;
+    let data = null;
+    try { data = await res.json(); } catch (_) { return res; }
+
+    if (isApiList) writeListCache(data);
     const processed = splitList(data);
     return new Response(JSON.stringify(processed), {
       status: 200,
@@ -275,7 +292,6 @@
   /* ---- HTML 第 10 帧截图：在沙箱 iframe 内自截图，再 postMessage 回父页面 ---- */
 
   function snapScript(key) {
-    // 注意：整段是字符串，避免和外面的打包/模板冲突
     return "<script>(function(){" +
       "var KEY=" + JSON.stringify(key) + ",sent=false,frames=0,seen={};" +
       "var raf=window.requestAnimationFrame?window.requestAnimationFrame.bind(window):null;" +
@@ -380,7 +396,6 @@
         url = URL.createObjectURL(new Blob([injectSnap(html, key)], { type: "text/html;charset=utf-8" }));
         document.body.appendChild(iframe);
         iframe.addEventListener("load", () => {
-          // 页面没跑到 10 帧 / 脚本被 CSP 拦住时兜底
           setTimeout(() => { if (!settled) finish(""); }, 5000);
         }, { once: true });
         iframe.src = url;
@@ -422,6 +437,7 @@
     const name = coverNameFor(record);
     const cover = await uploadCoverBytes(name, built.bytes, built.type, tok);
     lastIndexWrite = Date.now();
+    clearListCache();
     return cover;
   }
 
@@ -467,6 +483,7 @@
             const data = JSON.parse(this.responseText || "{}");
             if (data && data.ok && data.file && data.file.id) {
               lastIndexWrite = Date.now();
+              clearListCache();
               enqueueCover(data.file);
             }
           } catch (_) {}
@@ -616,7 +633,12 @@
     }, true);
     document.addEventListener("click", (e) => {
       const t = e.target;
-      if (t && t.closest && t.closest("#chips .chip, #refreshBtn")) resetBatch();
+      if (!t || !t.closest) return;
+      if (t.closest("#refreshBtn")) {
+        bypassListCache = true;
+        clearListCache();
+      }
+      if (t.closest("#chips .chip, #refreshBtn")) resetBatch();
     }, true);
   }
 
