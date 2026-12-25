@@ -1,0 +1,44 @@
+/* 烤全羊资源站 · 封面与分批展示 */
+.file-card.feed-hidden { display: none !important; }
+
+.file-card.feed-in {
+  animation: feedCardIn .3s cubic-bezier(.2, .8, .3, 1) both;
+}
+@keyframes feedCardIn {
+  from { opacity: 0; transform: translateY(10px) scale(.985); }
+  to   { opacity: 1; transform: none; }
+}
+
+.feed-sentinel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 46px;
+  margin: 6px 0 18px;
+  color: var(--muted);
+  font-size: 12.5px;
+  letter-spacing: .02em;
+  border-radius: var(--radius);
+  border: 1px dashed var(--line-soft);
+  background: linear-gradient(180deg, rgba(255,255,255,.02), transparent);
+  transition: border-color .2s, color .2s;
+}
+.feed-sentinel[hidden] { display: none !important; }
+.feed-sentinel.loading { color: var(--accent-2); border-color: rgba(var(--accent-rgb), .32); }
+.feed-sentinel.done {
+  border-style: solid;
+  border-color: transparent;
+  background: transparent;
+  opacity: .68;
+}
+.feed-sentinel .cover-spin { display: none; }
+.feed-sentinel.loading .cover-spin { display: inline-block; }
+
+/* 预存封面的图片：HTML / 图片统一使用 img */
+.file-cover.stored-cover .cover-img { object-fit: cover; }
+.file-cover.stored-cover.html-cover:hover .cover-img { transform: scale(1.025); }
+
+@media (prefers-reduced-motion: reduce) {
+  .file-card.feed-in { animation: none; }
+}
