@@ -27,7 +27,7 @@ window.SITE_CONFIG = {
     '<link rel="stylesheet" href="preview.css?v=1" />' +
     '<link rel="stylesheet" href="gallery.css?v=1" />' +
     '<link rel="stylesheet" href="preview-fix.css?v=1" />' +
-    '<script src="gallery.js?v=1"><\/script>' +
+    '<script src="gallery.js?v=2"><\/script>' +
     '<script src="lock.js?v=7"><\/script>' +
     '<script src="link.js?v=2"><\/script>' +
     '<script src="profile.js?v=2"><\/script>' +
