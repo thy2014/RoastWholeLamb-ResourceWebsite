@@ -1,6 +1,18 @@
 {
   "files": [
     {
+      "id": "my2z4a59253743",
+      "name": "__pv_big5__.txt",
+      "stored": "my2z4a59253743____pv_big5__.txt",
+      "size": 5242880,
+      "category": "doc",
+      "uploader": "__smoke_test__",
+      "time": 1798202129306,
+      "encoding": "gzip",
+      "packedSize": 5129,
+      "type": "text/plain"
+    },
+    {
       "id": "umy2z3o818c000ad5dddb",
       "name": "__pv_img5__.png",
       "parts": 2,
