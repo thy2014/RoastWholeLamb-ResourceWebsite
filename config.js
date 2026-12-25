@@ -30,7 +30,7 @@ window.SITE_CONFIG = {
     '<script src="link.js?v=2"><\/script>' +
     '<script src="profile.js?v=2"><\/script>' +
     '<script src="settings.js?v=1"><\/script>' +
-    '<script src="upload-opt.js?v=1"><\/script>' +
+    '<script src="upload-opt.js?v=2"><\/script>' +
     '<script src="preview.js?v=1"><\/script>'
   );
   var js = document.createElement("script");
