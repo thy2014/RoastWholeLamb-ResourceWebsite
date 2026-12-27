@@ -1,6 +1,16 @@
 {
   "files": [
     {
+      "id": "my5lalck090b88",
+      "name": "{key:__intro_test__.txt,me:__smoke_test__,time:1798360305087}",
+      "stored": "my5lalck090b88__{key___intro_test__.txt,me___smoke_test__,time_1798360305087}",
+      "size": 100,
+      "category": "other",
+      "uploader": "__smoke_test__",
+      "time": 1798360307593,
+      "type": "text/markdown"
+    },
+    {
       "id": "my5laj5c57b051",
       "name": "__intro_test__.txt",
       "stored": "my5laj5c57b051____intro_test__.txt",
