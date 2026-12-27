@@ -1,6 +1,16 @@
 {
   "files": [
     {
+      "id": "my5mr42x1c3761",
+      "name": "{key:__metaB__.txt,me:__smoke_test__,time:1798362755453}",
+      "stored": "my5mr42x1c3761__{key___metaB__.txt,me___smoke_test__,time_1798362755453}",
+      "size": 50,
+      "category": "other",
+      "uploader": "__smoke_test__",
+      "time": 1798362757916,
+      "type": "text/markdown"
+    },
+    {
       "id": "my5mr24rce448e",
       "name": "__metaB__.txt",
       "stored": "my5mr24rce448e____metaB__.txt",
