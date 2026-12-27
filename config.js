@@ -37,7 +37,7 @@ window.SITE_CONFIG = {
     '<script src="intro-file.js?v=1"><\/script>'
   );
   var js = document.createElement("script");
-  js.src = "pick.js?v=2";
+  js.src = "pick.js?v=3";
   js.async = false;
   document.head.appendChild(js);
 

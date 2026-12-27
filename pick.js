@@ -4,6 +4,19 @@
   const LS_TOKEN = "lamb_token";
   const $ = (id) => document.getElementById(id);
 
+  // 简介 / 介绍改为每个文件单独填写（和下载密码一样），全局那组输入框隐藏，但仍由本脚本按文件填给上传流程
+  try {
+    const st = document.createElement("style");
+    st.id = "pickPerFileMetaStyle";
+    st.textContent =
+      ".upload-meta{display:none!important}" +
+      ".pick-summary,.pick-intro{width:min(460px,100%);margin-top:5px;padding:5px 9px;border-radius:8px;border:1px solid var(--line);background:rgba(0,0,0,.22);color:var(--text);font-size:12px;font-family:inherit;outline:none;transition:border-color .16s ease,box-shadow .16s ease}" +
+      ".pick-intro{min-height:52px;resize:vertical;line-height:1.45}" +
+      ".pick-summary::placeholder,.pick-intro::placeholder{color:#7c6a58}" +
+      ".pick-summary:focus,.pick-intro:focus{border-color:rgba(255,138,61,.7);box-shadow:0 0 0 2px rgba(255,122,51,.13)}";
+    document.head.appendChild(st);
+  } catch (_) {}
+
   // 同步更新拖拽区 / 覆盖层的旧文案
   try {
     const dzSub = document.querySelector(".upload-drop-sub");
@@ -142,6 +155,28 @@
           }
         });
         meta.appendChild(pw);
+
+        const sm = document.createElement("input");
+        sm.type = "text";
+        sm.className = "pick-summary";
+        sm.placeholder = "可选简介（显示在文件卡片上，一句话就够）";
+        sm.maxLength = 120;
+        sm.autocomplete = "off";
+        sm.value = it.summary || "";
+        sm.setAttribute("aria-label", "给 " + it.name + " 设置简介（可选）");
+        sm.addEventListener("click", (e) => e.stopPropagation());
+        sm.addEventListener("input", () => { it.summary = sm.value; });
+        meta.appendChild(sm);
+
+        const itx = document.createElement("textarea");
+        itx.className = "pick-intro";
+        itx.rows = 2;
+        itx.placeholder = "可选介绍（点开文件卡片弹出，支持 Markdown / 链接 / 图片）";
+        itx.value = it.intro || "";
+        itx.setAttribute("aria-label", "给 " + it.name + " 设置介绍（可选）");
+        itx.addEventListener("click", (e) => e.stopPropagation());
+        itx.addEventListener("input", () => { it.intro = itx.value; });
+        meta.appendChild(itx);
       }
 
       const tag = document.createElement("span");
@@ -153,7 +188,7 @@
       if (!it.ok) badCount += 1;
     });
 
-    pickSub.textContent = `勾选好再点「开始上传」，没勾的不会传 · 单文件最大 ${limitMB} MB · 密码可选`;
+    pickSub.textContent = `勾选好再点「开始上传」，没勾的不会传 · 单文件最大 ${limitMB} MB · 简介 / 介绍 / 密码都可单独填`;
     pickTip.textContent = badCount
       ? `有 ${badCount} 个超过 ${limitMB} MB 或是空文件，已自动排除`
       : `一共 ${items.length} 个，挑要传的就行`;
@@ -192,6 +227,8 @@
         why,
         checked: ok,
         password: "",
+        summary: "",
+        intro: "",
       };
     });
     renderPick();
@@ -227,39 +264,59 @@
     let lastTs = 0;
     for (const it of picked) {
       const pw = (it.password || "").trim();
-      if (!pw) { chosen.push(it.file); continue; }
-      let ts = Date.now();
-      if (ts <= lastTs) ts = lastTs + 1;
-      lastTs = ts;
-      const newName = `${it.file.name}[   -key-${pw},${ts}]`;
-      let renamed;
-      try {
-        renamed = new File([it.file], newName, { type: it.file.type, lastModified: it.file.lastModified });
-      } catch (_) {
-        renamed = it.file;
-        try { Object.defineProperty(renamed, "name", { value: newName }); } catch (_) {}
+      let outFile = it.file;
+      if (pw) {
+        let ts = Date.now();
+        if (ts <= lastTs) ts = lastTs + 1;
+        lastTs = ts;
+        const newName = `${it.file.name}[   -key-${pw},${ts}]`;
+        try {
+          outFile = new File([it.file], newName, { type: it.file.type, lastModified: it.file.lastModified });
+        } catch (_) {
+          try { Object.defineProperty(it.file, "name", { value: newName }); } catch (_) {}
+        }
       }
-      chosen.push(renamed);
+      chosen.push({
+        file: outFile,
+        summary: (it.summary || "").trim(),
+        intro: (it.intro || ""),
+      });
     }
     closePicker();
-    // 交给 app.js 原有的上传流程：模拟一次只包含已勾选文件的拖放
+    // 交给 app.js 原有的上传流程：每个文件单独带上自己的简介 / 介绍，再依次进入队列
+    const summaryEl = $("summaryInput");
+    const introEl = $("introInput");
+    const clearInputs = () => {
+      try { if (summaryEl) summaryEl.value = ""; if (introEl) introEl.value = ""; } catch (_) {}
+    };
     try {
-      const dt = new DataTransfer();
-      chosen.forEach((f) => dt.items.add(f));
-      const ev = new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt });
-      ev.__pickPass = true;
-      window.dispatchEvent(ev);
-    } catch (err) {
-      // 极老浏览器降级：直接塞进原来的 fileInput
-      const input = $("fileInput");
-      if (input) {
+      for (const one of chosen) {
+        if (summaryEl) summaryEl.value = one.summary;
+        if (introEl) introEl.value = one.intro;
         const dt = new DataTransfer();
-        chosen.forEach((f) => dt.items.add(f));
-        input.files = dt.files;
-        const cev = new Event("change", { bubbles: true });
-        cev.__pickPass = true;
-        input.dispatchEvent(cev);
+        dt.items.add(one.file);
+        const ev = new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt });
+        ev.__pickPass = true;
+        window.dispatchEvent(ev);
       }
+      clearInputs();
+    } catch (err) {
+      // 极老浏览器降级：直接塞进原来的 fileInput（只能共用最后一个文件的简介）
+      const last = chosen[chosen.length - 1] || { summary: "", intro: "" };
+      if (summaryEl) summaryEl.value = last.summary || "";
+      if (introEl) introEl.value = last.intro || "";
+      try {
+        const input = $("fileInput");
+        if (input) {
+          const dt = new DataTransfer();
+          chosen.forEach((one) => dt.items.add(one.file));
+          input.files = dt.files;
+          const cev = new Event("change", { bubbles: true });
+          cev.__pickPass = true;
+          input.dispatchEvent(cev);
+        }
+      } catch (_) {}
+      clearInputs();
     }
   }
 
@@ -278,7 +335,7 @@
   });
 
   pickList.addEventListener("click", (e) => {
-    if (e.target.closest(".pick-box") || e.target.closest(".pick-pw")) return;
+    if (e.target.closest(".pick-box") || e.target.closest(".pick-pw") || e.target.closest(".pick-summary") || e.target.closest(".pick-intro")) return;
     const li = e.target.closest(".pick-item");
     if (!li) return;
     const box = li.querySelector(".pick-box");
