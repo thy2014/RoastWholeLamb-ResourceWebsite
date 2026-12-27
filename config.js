@@ -5,7 +5,7 @@
 window.SITE_CONFIG = {
   siteName: "烤全羊资源站",
   apiBase: "https://roastwholelamb-resourcewebsite.netlify.app",
-  introEnabled: false,
+  introEnabled: true,
   maxFileMB: 20,
   repo: {
     owner: "thy2014",
@@ -33,7 +33,8 @@ window.SITE_CONFIG = {
     '<script src="profile.js?v=2"><\/script>' +
     '<script src="settings.js?v=1"><\/script>' +
     '<script src="upload-opt.js?v=2"><\/script>' +
-    '<script src="preview.js?v=2"><\/script>'
+    '<script src="preview.js?v=2"><\/script>' +
+    '<script src="intro-file.js?v=1"><\/script>'
   );
   var js = document.createElement("script");
   js.src = "pick.js?v=2";
