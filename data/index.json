@@ -1,6 +1,16 @@
 {
   "files": [
     {
+      "id": "my5mr0cof4fc81",
+      "name": "{key:__metaA__.txt,me:__smoke_test__,time:1798362750575}",
+      "stored": "my5mr0cof4fc81__{key___metaA__.txt,me___smoke_test__,time_1798362750575}",
+      "size": 70,
+      "category": "other",
+      "uploader": "__smoke_test__",
+      "time": 1798362753157,
+      "type": "text/markdown"
+    },
+    {
       "id": "my5mqyam95d051",
       "name": "__metaA__.txt",
       "stored": "my5mqyam95d051____metaA__.txt",
