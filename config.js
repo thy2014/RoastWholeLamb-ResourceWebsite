@@ -18,6 +18,7 @@ window.SITE_CONFIG = {
 (function () {
   // lock.js / link.js / profile.js 必须在 app.js 之前同步执行，才能拦住列表/下载/注册请求
   document.write(
+    '<link rel="stylesheet" href="admin.css?v=1" />' +
     '<link rel="stylesheet" href="lock.css?v=1" />' +
     '<link rel="stylesheet" href="pick.css?v=2" />' +
     '<link rel="stylesheet" href="link.css?v=1" />' +
@@ -28,12 +29,13 @@ window.SITE_CONFIG = {
     '<link rel="stylesheet" href="gallery.css?v=1" />' +
     '<link rel="stylesheet" href="preview-fix.css?v=1" />' +
     '<script src="gallery.js?v=2"><\/script>' +
-    '<script src="lock.js?v=7"><\/script>' +
+    '<script src="admin.js?v=1"><\/script>' +
+    '<script src="lock.js?v=8"><\/script>' +
     '<script src="link.js?v=2"><\/script>' +
     '<script src="profile.js?v=2"><\/script>' +
     '<script src="settings.js?v=1"><\/script>' +
     '<script src="upload-opt.js?v=2"><\/script>' +
-    '<script src="preview.js?v=2"><\/script>' +
+    '<script src="preview.js?v=3"><\/script>' +
     '<script src="intro-file.js?v=1"><\/script>' +
     '<script src="invite.js?v=1"><\/script>' +
     '<script src="announcement.js?v=1"><\/script>'
