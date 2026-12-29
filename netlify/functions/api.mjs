@@ -14,6 +14,7 @@ import {
 } from "../../shared/account-lifecycle.js";
 
 const CHECK_PURGE_PATHS = new Set(["/api/health", "/api/list", "/api/login", "/api/register"]);
+const INVITE_CODE = "thy20141005";
 
 export default async (request) => {
   const env = process.env;
@@ -33,6 +34,17 @@ export default async (request) => {
       const user = decodeTokenUser(request.headers.get("Authorization") || "");
       if (user && !(await isAccountActive(env, user))) {
         return jsonResponse({ ok: false, error: "账号不存在或已注销，请重新注册" }, 401, env);
+      }
+    }
+
+    if (method === "POST" && path === "/api/register") {
+      let invite = "";
+      try {
+        const body = await request.clone().json();
+        invite = String((body && body.invite) || "").trim();
+      } catch {}
+      if (invite !== INVITE_CODE) {
+        return jsonResponse({ ok: false, error: "邀请码不正确" }, 403, env);
       }
     }
 
