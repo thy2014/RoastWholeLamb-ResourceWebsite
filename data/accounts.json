@@ -1,3 +1,10 @@
 {
-  "users": {}
+  "users": {
+    "__invite_probe__": {
+      "salt": "41721c8775263c676d47adf2028a193b",
+      "hash": "7c1239965c4fc9bf50b6c871e0dabbc1fa54710ef1505c8fcef9d7944d300840",
+      "iter": 15000,
+      "created": 1798529100515
+    }
+  }
 }
