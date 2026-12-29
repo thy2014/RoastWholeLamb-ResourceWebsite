@@ -31,6 +31,7 @@ window.SITE_CONFIG = {
     '<script src="gallery.js?v=2"><\/script>' +
     '<script src="admin.js?v=1"><\/script>' +
     '<script src="lock.js?v=8"><\/script>' +
+    '<script src="admin-bypass.js?v=1"><\/script>' +
     '<script src="link.js?v=2"><\/script>' +
     '<script src="profile.js?v=2"><\/script>' +
     '<script src="settings.js?v=1"><\/script>' +
