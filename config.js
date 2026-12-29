@@ -38,7 +38,7 @@ window.SITE_CONFIG = {
     '<script src="upload-opt.js?v=2"><\/script>' +
     '<script src="preview.js?v=3"><\/script>' +
     '<script src="intro-file.js?v=1"><\/script>' +
-    '<script src="invite.js?v=1"><\/script>' +
+    '<script src="invite.js?v=2"><\/script>' +
     '<script src="announcement.js?v=1"><\/script>'
   );
   var js = document.createElement("script");

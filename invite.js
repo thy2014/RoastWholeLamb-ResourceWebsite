@@ -1,7 +1,7 @@
 /* 注册邀请码（纯前端入口 + 后端最终校验）：注册时必须在弹窗里填写固定邀请码 */
 (() => {
   "use strict";
-  const INVITE_CODE = String((window.SITE_CONFIG && window.SITE_CONFIG.inviteCode) || "thy20141005");
+  const INVITE_CODE = String((window.SITE_CONFIG && window.SITE_CONFIG.inviteCode) || "67679178");
   const $ = (id) => document.getElementById(id);
 
   function ensureField() {

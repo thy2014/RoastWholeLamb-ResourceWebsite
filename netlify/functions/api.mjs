@@ -1,3 +1,4 @@
+
 /**
  * Netlify 入口（Functions v2，Request → Response 原生形态）。
  * 2026-12-24：在 core 路由外增加账号生命周期（最近登录、长期未登录自动注销、注销后文件保留上传者改为已注销）。
@@ -14,7 +15,7 @@ import {
 } from "../../shared/account-lifecycle.js";
 
 const CHECK_PURGE_PATHS = new Set(["/api/health", "/api/list", "/api/login", "/api/register"]);
-const INVITE_CODE = "thy20141005";
+const INVITE_CODE = "67679178";
 
 export default async (request) => {
   const env = process.env;
