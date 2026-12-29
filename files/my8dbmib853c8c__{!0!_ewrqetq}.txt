@@ -1,0 +1,7 @@
+{
+  "__lamb_profile__": 1,
+  "username": "ewrqetq",
+  "bio": "",
+  "avatar": "",
+  "createdAt": 1798528315841
+}
