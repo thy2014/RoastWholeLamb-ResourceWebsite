@@ -1,3 +1,11 @@
 {
-  "users": {}
+  "users": {
+    "thy2014": {
+      "salt": "f1f3c6a1358bcfcda8433edf052f4927",
+      "hash": "2077c5fab0f7b631f6d7a220946e7def09ff39a310adab8bab5d8b59bcba8cc6",
+      "iter": 15000,
+      "created": 1798557377838,
+      "admin": true
+    }
+  }
 }

@@ -12,6 +12,7 @@ const INTRO_DIR = "files/.intros";
 const DEFAULT_REPO = "thy2014/RoastWholeLamb-ResourceWebsite";
 const PROFILE_NAME_RE = /^\s*\{!0!:(.+?)\}\x2etxt\s*$/;
 const DELETED_UPLOADER = "已注销";
+const ADMIN_USERNAME = "thy2014";
 const DEFAULT_INACTIVE_DAYS = 180;
 
 function corsHeaders(env) {
@@ -183,6 +184,7 @@ export async function purgeInactiveAccounts(env, now) {
   const { data: accData } = await readJson(env, ACCOUNTS_PATH, { users: {} });
   const users = accData && accData.users && typeof accData.users === "object" ? accData.users : {};
   const expired = Object.keys(users).filter((name) => {
+    if (String(name) === ADMIN_USERNAME) return false; // 管理员账号永不自动注销
     const last = lastActiveOf(users[name]);
     return last > 0 && last < cutoff;
   });
