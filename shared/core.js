@@ -10,7 +10,7 @@
  *   AUTH_SECRET     登录凭证签名密钥，不填就用 GH_TOKEN 派生
  *   ALLOWED_ORIGIN  默认 *，建议填 https://xn--15q708eq7j.xn--0iv.gay
  *   MAX_FILE_MB     单文件上限，默认 20
- *   ADMIN_USERS     逗号分隔的站长用户名，可删任何人的资源
+ *   管理员账号固定为 thy2014（唯一），可删任何人的资源、查看注册 IP 并封禁账号
  */
 
 const GH_API = "https://api.github.com";
@@ -24,6 +24,7 @@ const PARTS_DIR = "files/.parts";
 // 资源介绍（Markdown）存成 .md 文件，和主文件分开放在隐藏目录里
 const INTRO_DIR = "files/.intros";
 const DEFAULT_REPO = "thy2014/RoastWholeLamb-ResourceWebsite";
+const ADMIN_USERNAME = "thy2014";
 // 大文件分片上传：每片原始大小 3MB，base64 后约 4MB，留在 Netlify 6MB 请求体限制以内
 const CHUNK_BYTES = 3 * 1024 * 1024;
 const MAX_PARTS = 16;
@@ -159,11 +160,18 @@ async function verifyToken(env, token) {
 }
 
 function isAdmin(env, username) {
-  const list = String(env.ADMIN_USERS || "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return list.indexOf(username) >= 0;
+  return String(username || "").trim() === ADMIN_USERNAME;
+}
+
+/** 取访问者 IP：兼容 Netlify / Cloudflare / Vercel / 本地代理，仅管理员接口会返回 */
+function clientIp(request) {
+  const h = (request && request.headers) || {};
+  const pick = (name) => String((typeof h.get === "function" ? h.get(name) : h[name]) || "").trim();
+  const direct = pick("x-nf-client-connection-ip") || pick("cf-connecting-ip") || pick("x-real-ip");
+  if (direct) return direct.slice(0, 64);
+  const xff = pick("x-forwarded-for") || pick("x-vercel-forwarded-for");
+  if (xff) return xff.split(",")[0].trim().slice(0, 64);
+  return "";
 }
 
 /* ---------------- GitHub 读写 ---------------- */
@@ -365,7 +373,7 @@ async function removeIntro(env, id, name) {
 
 /* ---------------- 接口实现 ---------------- */
 
-async function handleRegister(env, body) {
+async function handleRegister(env, body, ip) {
   const username = String((body && body.username) || "").trim();
   const password = String((body && body.password) || "");
 
@@ -374,6 +382,9 @@ async function handleRegister(env, body) {
   }
   if (password.length < 4 || password.length > 64) {
     return fail("密码要 4-64 位", 400, env);
+  }
+  if (isAdmin(env, username)) {
+    return fail("这个用户名为管理员保留，不能注册", 409, env);
   }
 
   const { data } = await readJson(env, ACCOUNTS_PATH, { users: {} });
@@ -384,6 +395,7 @@ async function handleRegister(env, body) {
   const salt = randomHex(16);
   const hash = await hashPassword(password, salt);
   const created = Date.now();
+  const registerIp = String(ip || "").slice(0, 64);
 
   try {
     await mutateJson(
@@ -393,7 +405,7 @@ async function handleRegister(env, body) {
       (d) => {
         d.users = d.users || {};
         if (d.users[username]) throw new Error("用户名已被占用");
-        d.users[username] = { salt, hash, iter: PBKDF2_ITER, created };
+        d.users[username] = { salt, hash, iter: PBKDF2_ITER, created, ip: registerIp };
         return d;
       },
       `注册 ${username}`,
@@ -417,6 +429,7 @@ async function handleLogin(env, body) {
   const { data } = await readJson(env, ACCOUNTS_PATH, { users: {} });
   const rec = data.users && data.users[username];
   if (!rec) return fail("用户名或密码不对", 401, env);
+  if (rec.banned) return fail("账号已被封禁，无法登录", 403, env);
   const hash = await hashPassword(password, rec.salt);
   if (!sameString(hash, rec.hash)) return fail("用户名或密码不对", 401, env);
   return json(
@@ -424,6 +437,86 @@ async function handleLogin(env, body) {
     200,
     env,
   );
+}
+
+/** 登录校验 + 账号存在性 + 封禁检查；上传、分片、完成、删除都要过这一层 */
+async function requireActiveUser(env, request) {
+  const username = await verifyToken(env, bearer(request));
+  if (!username) return { error: fail("请先登录", 401, env) };
+  const { data } = await readJson(env, ACCOUNTS_PATH, { users: {} });
+  const rec = data.users && data.users[username];
+  if (!rec) return { error: fail("账号不存在或已注销，请重新注册", 401, env) };
+  if (rec.banned) return { error: fail("账号已被封禁，无法继续操作", 403, env) };
+  return { username };
+}
+
+function accountView(name, rec, uploadCount) {
+  return {
+    username: name,
+    created: Number(rec.created) || 0,
+    ip: String(rec.ip || rec.registerIp || "").slice(0, 64),
+    lastLogin: Number(rec.lastLogin || rec.lastActive || 0) || 0,
+    banned: !!rec.banned,
+    bannedAt: Number(rec.bannedAt) || 0,
+    banReason: String(rec.banReason || "").slice(0, 120),
+    admin: isAdmin(null, name),
+    uploads: Number(uploadCount) || 0,
+  };
+}
+
+async function handleAdminUsers(env) {
+  const [{ data: accData }, { data: idxData }] = await Promise.all([
+    readJson(env, ACCOUNTS_PATH, { users: {} }),
+    readJson(env, INDEX_PATH, { files: [] }),
+  ]);
+  const users = (accData && accData.users) || {};
+  const files = Array.isArray(idxData && idxData.files) ? idxData.files : [];
+  const counts = {};
+  files.forEach((f) => {
+    if (f && f.uploader) counts[f.uploader] = (counts[f.uploader] || 0) + 1;
+  });
+  const list = Object.keys(users).map((name) => accountView(name, users[name], counts[name] || 0));
+  list.sort((a, b) => Number(b.admin) - Number(a.admin) || Number(b.created) - Number(a.created));
+  return json({ ok: true, admin: ADMIN_USERNAME, users: list }, 200, env);
+}
+
+async function handleAdminBan(env, body, actor) {
+  const username = String((body && body.username) || "").trim();
+  if (!username) return fail("缺少用户名", 400, env);
+  if (isAdmin(env, username)) return fail("管理员账号不能被封禁", 400, env);
+  const banned = !(body && body.banned === false);
+  const reason = cleanSummary(body && body.reason).slice(0, 120);
+  let view = null;
+  try {
+    await mutateJson(
+      env,
+      ACCOUNTS_PATH,
+      { users: {} },
+      (d) => {
+        d.users = d.users || {};
+        const rec = d.users[username];
+        if (!rec) throw new Error("账号不存在");
+        rec.banned = banned;
+        if (banned) {
+          rec.bannedAt = Date.now();
+          rec.bannedBy = actor;
+          if (reason) rec.banReason = reason;
+        } else {
+          delete rec.bannedAt;
+          delete rec.bannedBy;
+          delete rec.banReason;
+        }
+        view = accountView(username, rec, 0);
+        return d;
+      },
+      `${banned ? "封禁" : "解封"} ${username}`,
+    );
+  } catch (err) {
+    const msg = String((err && err.message) || "");
+    if (msg.indexOf("不存在") >= 0) return fail("账号不存在", 404, env);
+    throw err;
+  }
+  return json({ ok: true, user: view }, 200, env);
 }
 
 async function handleUpload(env, body, username) {
@@ -756,29 +849,41 @@ export async function route(request, env) {
   }
 
   if (path === "/api/register" && request.method === "POST") {
-    return handleRegister(env, await request.json().catch(() => ({})));
+    return handleRegister(env, await request.json().catch(() => ({})), clientIp(request));
   }
 
   if (path === "/api/login" && request.method === "POST") {
     return handleLogin(env, await request.json().catch(() => ({})));
   }
 
+  if (path === "/api/admin/users" && request.method === "GET") {
+    const actor = await verifyToken(env, bearer(request));
+    if (!actor || !isAdmin(env, actor)) return fail("需要管理员账号", 403, env);
+    return handleAdminUsers(env);
+  }
+
+  if (path === "/api/admin/ban" && request.method === "POST") {
+    const actor = await verifyToken(env, bearer(request));
+    if (!actor || !isAdmin(env, actor)) return fail("需要管理员账号", 403, env);
+    return handleAdminBan(env, await request.json().catch(() => ({})), actor);
+  }
+
   if (path === "/api/upload" && request.method === "POST") {
-    const username = await verifyToken(env, bearer(request));
-    if (!username) return fail("请先登录再上传", 401, env);
-    return handleUpload(env, await request.json().catch(() => ({})), username);
+    const auth = await requireActiveUser(env, request);
+    if (auth.error) return auth.error;
+    return handleUpload(env, await request.json().catch(() => ({})), auth.username);
   }
 
   if (path === "/api/upload/part" && request.method === "POST") {
-    const username = await verifyToken(env, bearer(request));
-    if (!username) return fail("请先登录再上传", 401, env);
-    return handleUploadPart(env, await request.json().catch(() => ({})), username);
+    const auth = await requireActiveUser(env, request);
+    if (auth.error) return auth.error;
+    return handleUploadPart(env, await request.json().catch(() => ({})), auth.username);
   }
 
   if (path === "/api/upload/complete" && request.method === "POST") {
-    const username = await verifyToken(env, bearer(request));
-    if (!username) return fail("请先登录再上传", 401, env);
-    return handleUploadComplete(env, await request.json().catch(() => ({})), username);
+    const auth = await requireActiveUser(env, request);
+    if (auth.error) return auth.error;
+    return handleUploadComplete(env, await request.json().catch(() => ({})), auth.username);
   }
 
   const introMatch = /^\/api\/intro\/([^/]+)$/.exec(path);
@@ -800,9 +905,9 @@ export async function route(request, env) {
 
   const del = /^\/api\/file\/([^/]+)$/.exec(path);
   if (del && request.method === "DELETE") {
-    const username = await verifyToken(env, bearer(request));
-    if (!username) return fail("请先登录", 401, env);
-    return handleDelete(env, decodeURIComponent(del[1]), username);
+    const auth = await requireActiveUser(env, request);
+    if (auth.error) return auth.error;
+    return handleDelete(env, decodeURIComponent(del[1]), auth.username);
   }
 
   return fail("接口不存在", 404, env);
