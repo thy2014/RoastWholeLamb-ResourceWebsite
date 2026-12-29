@@ -6,6 +6,12 @@
       "iter": 15000,
       "created": 1798557377838,
       "admin": true
+    },
+    "zz_test_user": {
+      "salt": "aa74ce8d26eb42e76f7f5b0e88c5a19e",
+      "hash": "b377a52cbf3404efbd7eafbc9b7874b78be35f30c32fc20c3cdd041d352a4c3c",
+      "iter": 15000,
+      "created": 1798558115287
     }
   }
 }
