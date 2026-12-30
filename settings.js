@@ -1,7 +1,7 @@
 /**
  * 烤全羊资源站 · 界面设置（配色 / 画质 / 动态效果）
  * 纯前端，设置保存在本机 localStorage；不依赖后端。
- * 对外暴露 window.__lambSettings，供粒子背景读取画质与动态开关。
+ * 对外暴露 window.__lambSettings，供 app.js 的粒子背景读取画质与动态开关。
  */
 (function () {
   // app.js 自带的粒子循环直接退出，由这里统一接管：这样画质和「动态效果」开关才能真正控制粒子数量和帧率
@@ -90,6 +90,7 @@
       bg: PRESETS[0].bg,
       quality: "high",
       motion: !prefersReduced(),
+      agreementPopup: true,
     };
   }
 
@@ -106,6 +107,7 @@
         bg: normalizeHex(data.bg, base.bg),
         quality: data.quality === "low" || data.quality === "medium" || data.quality === "high" ? data.quality : base.quality,
         motion: typeof data.motion === "boolean" ? data.motion : base.motion,
+        agreementPopup: typeof data.agreementPopup === "boolean" ? data.agreementPopup : base.agreementPopup,
       };
     } catch (_) {
       return base;
@@ -189,14 +191,14 @@
     return "custom";
   }
 
-  function getState() {
-    return { accent: state.accent, accent2: state.accent2, bg: state.bg, quality: state.quality, motion: state.motion };
-  }
-
   function emit() {
     try {
       window.dispatchEvent(new CustomEvent("lamb:settings", { detail: getState() }));
     } catch (_) {}
+  }
+
+  function getState() {
+    return { accent: state.accent, accent2: state.accent2, bg: state.bg, quality: state.quality, motion: state.motion, agreementPopup: state.agreementPopup !== false };
   }
 
   function apply(persistNow) {
@@ -214,6 +216,7 @@
     if (patch.bg != null) state.bg = normalizeHex(patch.bg, state.bg);
     if (patch.quality === "low" || patch.quality === "medium" || patch.quality === "high") state.quality = patch.quality;
     if (typeof patch.motion === "boolean") state.motion = patch.motion;
+    if (typeof patch.agreementPopup === "boolean") state.agreementPopup = patch.agreementPopup;
     apply(!(opts && opts.lazy));
   }
 
@@ -400,7 +403,7 @@
       '<div class="ui-settings-backdrop" data-ui-close="1"></div>' +
       '<div class="ui-settings-card" role="dialog" aria-modal="true" aria-labelledby="uiSettingsTitle">' +
         '<div class="ui-settings-head">' +
-          '<div><h2 id="uiSettingsTitle">界面设置</h2><p>配色、画质和动态效果会自动保存在这台设备上</p></div>' +
+          '<div><h2 id="uiSettingsTitle">界面设置</h2><p>配色、画质、动态效果和协议提示会自动保存在这台设备上</p></div>' +
           '<button type="button" class="ui-settings-close" data-ui-close="1" aria-label="关闭">×</button>' +
         '</div>' +
         '<div class="ui-settings-body">' +
@@ -433,6 +436,14 @@
             '<label class="ui-switch-row">' +
               '<span class="ui-switch-text"><b>开启动态效果</b><em>关闭后页面会变成安静的静态界面，更省电</em></span>' +
               '<input type="checkbox" id="uiMotionSwitch">' +
+              '<span class="ui-switch" aria-hidden="true"></span>' +
+            '</label>' +
+          '</section>' +
+          '<section class="ui-sec">' +
+            '<div class="ui-sec-title"><h3>许可协议提示</h3><span>打开网站或进入注册时会自动弹出置顶的许可协议</span></div>' +
+            '<label class="ui-switch-row">' +
+              '<span class="ui-switch-text"><b>自动弹出许可协议</b><em>关闭前需要确认你已经知道并看过协议全文</em></span>' +
+              '<input type="checkbox" id="uiAgreementSwitch">' +
               '<span class="ui-switch" aria-hidden="true"></span>' +
             '</label>' +
           '</section>' +
@@ -481,6 +492,15 @@
 
     document.getElementById("uiMotionSwitch").addEventListener("change", function (e) {
       setState({ motion: !!e.target.checked });
+    });
+
+    document.getElementById("uiAgreementSwitch").addEventListener("change", function (e) {
+      if (!e.target.checked) {
+        var ok = window.confirm("关闭自动弹出前，请确认：你已经知道并看过《烤全羊资源站自定义源码许可协议》的全部内容。\n\n点击“确定”表示确认并关闭自动弹出；点击“取消”保持开启。");
+        if (!ok) { e.target.checked = true; return; }
+        try { localStorage.setItem("lamb_agreement_ack_v1", "2.3"); } catch (_) {}
+      }
+      setState({ agreementPopup: !!e.target.checked });
     });
 
     document.getElementById("uiReset").addEventListener("click", function () {
@@ -545,6 +565,8 @@
     });
     var sw = document.getElementById("uiMotionSwitch");
     if (sw) sw.checked = !!state.motion;
+    var ag = document.getElementById("uiAgreementSwitch");
+    if (ag) ag.checked = state.agreementPopup !== false;
   }
 
   // 首次加载立刻套用设置，避免页面先闪一下默认配色
