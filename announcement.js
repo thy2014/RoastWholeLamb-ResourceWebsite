@@ -89,6 +89,7 @@
     const st = document.createElement("style");
     st.id = "annStyle";
     st.textContent = `
+      .modal.ann-modal { z-index: 500; }
       .ann-top-btn { position: relative; padding: 8px 12px; font-size: 14px; white-space: nowrap; }
       .ann-dot { position: absolute; top: 4px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: #ff5a3c; box-shadow: 0 0 0 2px var(--surface, #1b1511); }
       .ann-strip { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 16px; padding: 10px 12px; border: 1px solid rgba(255, 122, 51, .28); border-radius: 12px; background: linear-gradient(90deg, rgba(255, 122, 51, .12), rgba(255, 179, 71, .05)); }
@@ -273,12 +274,6 @@
     return true;
   }
 
-  function isRegisterMode() {
-    const auth = $("authModal");
-    const title = $("authTitle");
-    return Boolean(auth && !auth.hidden && title && String(title.textContent || "").trim() === "注册");
-  }
-
   let autoOpened = false;
   function maybeAutoOpen() {
     if (autoOpened) return;
@@ -293,19 +288,18 @@
   }
 
   function watchRegistration() {
-    const auth = $("authModal");
-    const title = $("authTitle");
-    if (!auth || !title || title.dataset.annWatched === "1") return;
-    title.dataset.annWatched = "1";
-    const check = function () {
-      if (!isRegisterMode()) return;
+    if (window.__lambRegPopupWatched) return;
+    window.__lambRegPopupWatched = true;
+    // 注册成功后才弹出协议公告（进入注册界面时不弹）
+    window.addEventListener("lamb:registered", function () {
       if (!autoPopupEnabled()) return;
-      const modal = $("annModal");
-      if (!modal || !modal.hidden) return;
-      openModal();
-    };
-    new MutationObserver(check).observe(title, { childList: true, characterData: true, subtree: true });
-    new MutationObserver(function () { setTimeout(check, 40); }).observe(auth, { attributes: true, attributeFilter: ["hidden"] });
+      setTimeout(function () {
+        if (!autoPopupEnabled()) return;
+        const modal = $("annModal");
+        if (!modal || !modal.hidden) return;
+        openModal();
+      }, 120);
+    });
   }
 
   function hideStrip() {
@@ -326,7 +320,7 @@
       btn.id = "annBtn";
       btn.className = "btn btn-ghost ann-top-btn";
       btn.title = "查看更新公告";
-      btn.innerHTML = '📢 公告<span class="ann-dot" hidden></span>';
+      btn.innerHTML = '📢<span class="ann-btn-label"> 公告</span><span class="ann-dot" hidden></span>';
       actions.insertBefore(btn, uploadBtn);
       btn.addEventListener("click", openModal);
       if (read(READ_KEY) !== LATEST) {
