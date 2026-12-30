@@ -2,12 +2,15 @@
  * 1. 普通文件直接对 GitHub raw 发 Range 请求，拆成 ~2MB 分块并发拉取，最后按顺序合并；
  * 2. 分片文件（files/.parts/...）直接并发拉取各分片再合并；
  * 3. gzip 压缩的文件在前端用 DecompressionStream 解压；
- * 4. 任一条件不满足或失败时返回 null，由 app.js 回退到原来的 /api/download 单线程流。
+ * 4. 支持在「设置 → 下载线程数」自选 1～128 线程（0 / 未设为自动）；
+ * 5. 任一条件不满足或失败时返回 null，由 app.js 回退到原来的 /api/download 单线程流。
  */
 (() => {
   "use strict";
 
   const CHUNK_SIZE = 2 * 1024 * 1024;
+  const MIN_CHUNK_SIZE = 16 * 1024;
+  const MAX_THREADS = 128;
   const MAX_RETRY = 3;
 
   function repoBits() {
@@ -41,6 +44,21 @@
       }
     } catch (_) {}
     return false;
+  }
+
+  function configuredThreads() {
+    try {
+      if (window.__lambDownloadThreads && typeof window.__lambDownloadThreads.get === "function") {
+        var live = Math.round(Number(window.__lambDownloadThreads.get()));
+        if (Number.isFinite(live)) return Math.min(MAX_THREADS, Math.max(0, live));
+      }
+    } catch (_) {}
+    try {
+      var raw = localStorage.getItem("lamb_download_threads_v1");
+      var n = Math.round(Number(raw == null ? 0 : raw));
+      if (Number.isFinite(n)) return Math.min(MAX_THREADS, Math.max(0, n));
+    } catch (_) {}
+    return 0;
   }
 
   function threadsFor(total) {
@@ -268,12 +286,15 @@
   async function downloadStored(f, opts) {
     const total = Number(f.packedSize) || Number(f.size) || 0;
     if (!(total > 0)) throw new Error("缺少文件大小");
-    if (total < 1024 * 1024) return null; // 太小没必要多线程，直接走原来的接口
-    const threads = threadsFor(total);
+    const configured = configuredThreads();
+    if (!configured && total < 1024 * 1024) return null; // 自动模式下小文件直接走原来的接口
+    const threads = configured || threadsFor(total);
     const url = rawStoredUrl(f);
     if (threads <= 1) return null;
 
-    const count = Math.ceil(total / CHUNK_SIZE);
+    // 自动模式固定 2MB 分块；手动线程数时按线程数切块，确保 128 线程也能真正拆出最多 128 块
+    const chunkSize = configured ? Math.max(MIN_CHUNK_SIZE, Math.ceil(total / threads)) : CHUNK_SIZE;
+    const count = Math.ceil(total / chunkSize);
     const loaded = new Array(count).fill(0);
     const parts = new Array(count);
     const outer = new AbortController();
@@ -288,12 +309,12 @@
     };
 
     if (opts && opts.onMode) {
-      opts.onMode({ mode: "range", threads, total, label: `多线程下载 · ${threads} 个连接 · 分 ${count} 块` });
+      opts.onMode({ mode: "range", threads: Math.min(threads, count), total, label: `多线程下载 · ${Math.min(threads, count)} 个连接 · 分 ${count} 块` });
     }
 
     await pool(count, threads, async (i) => {
-      const start = i * CHUNK_SIZE;
-      const end = Math.min(total - 1, start + CHUNK_SIZE - 1);
+      const start = i * chunkSize;
+      const end = Math.min(total - 1, start + chunkSize - 1);
       const expected = end - start + 1;
       const buf = await fetchRangeChunk(url, start, end, total, (got) => {
         loaded[i] = Math.min(got, expected);
@@ -314,7 +335,8 @@
     const totalParts = Number(f.parts) || 0;
     if (!Number.isInteger(totalParts) || totalParts < 1) return null;
     const total = Number(f.packedSize) || Number(f.size) || 0;
-    const threads = threadsFor(total || totalParts * 1024 * 1024);
+    const configured = configuredThreads();
+    const threads = configured || threadsFor(total || totalParts * 1024 * 1024);
     const loaded = new Array(totalParts).fill(0);
     const chunks = new Array(totalParts);
     const outer = new AbortController();
@@ -330,7 +352,7 @@
     };
 
     if (opts && opts.onMode) {
-      opts.onMode({ mode: "parts", threads, total: total || 0, label: `多线程下载 · 并发拉取 ${totalParts} 个分片` });
+      opts.onMode({ mode: "parts", threads: Math.min(threads, totalParts), total: total || 0, label: `多线程下载 · 并发拉取 ${Math.min(threads, totalParts)} 个分片` });
     }
 
     await pool(totalParts, threads, async (i) => {
@@ -354,6 +376,7 @@
     if (!f || !window.fetch || typeof AbortController === "undefined") return null;
     if (f.encoding === "gzip" && typeof DecompressionStream === "undefined") return null;
     if (isLockedForDownload(f)) return null;
+    if (configuredThreads() === 1) return null; // 用户明确选 1 线程：走原来的单线程接口
     try {
       if (f.parts) return await downloadParts(f, opts);
       if (f.stored) return await downloadStored(f, opts);
@@ -499,6 +522,7 @@
   window.__lambFastDL = {
     fetchBlob,
     threadsFor,
+    configuredThreads,
     records,
     supports: () => typeof DecompressionStream !== "undefined",
   };
