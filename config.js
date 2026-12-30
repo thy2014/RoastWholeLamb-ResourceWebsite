@@ -39,7 +39,7 @@ window.SITE_CONFIG = {
     '<script src="preview.js?v=3"><\/script>' +
     '<script src="intro-file.js?v=1"><\/script>' +
     '<script src="invite.js?v=2"><\/script>' +
-    '<script src="announcement.js?v=1"><\/script>'
+    '<script src="announcement.js?v=2"><\/script>'
   );
   var js = document.createElement("script");
   js.src = "pick.js?v=3";

@@ -1,6 +1,20 @@
 /* 更新公告（纯前端）：顶部公告入口 + 列表上方公告条 + 公告弹窗，已读状态保存在本机 */
 (() => {
   "use strict";
+  const PINNED = {
+    pinned: true,
+    version: "2.2",
+    date: "2026-12-30",
+    title: "烤全羊资源站自定义源码许可协议 v2.2（最新版）",
+    items: [
+      "本协议为作者自定义源码许可协议（v2.2，2026-12-29 生效），禁止商用、禁止搬运部署到其他网站，仅可参考学习，不得照搬。",
+      "未经授权不得获取、泄露或利用项目私有部分；作品为 AI 制作，署名 thy2014，特定受限主体不得使用。",
+      "作者有权基于合理理由拒绝或撤销特定个人或实体的使用许可，收到通知后应立即停止使用并删除全部副本。",
+      "完整条款见下方协议全文；访问或使用本项目即视为已阅读并同意全部条款。",
+    ],
+    license: true,
+  };
+
   const UPDATES = [
     {
       version: "2026.12.29",
@@ -54,7 +68,8 @@
 
   const READ_KEY = "lamb_notice_read_v1";
   const DISMISS_KEY = "lamb_notice_dismissed_v1";
-  const LATEST = UPDATES[0].version;
+  const ALL = [PINNED, ...UPDATES];
+  const LATEST = `${PINNED.version}|${UPDATES[0].version}`;
   const $ = (id) => document.getElementById(id);
   const read = (key) => {
     try { return String(localStorage.getItem(key) || ""); } catch (_) { return ""; }
@@ -90,6 +105,12 @@
       .ann-item h3 { margin: 7px 0 5px; font-size: 15px; color: var(--text, #f6eadf); }
       .ann-item ul { margin: 0; padding-left: 18px; font-size: 13.5px; line-height: 1.75; color: #d8c7b8; }
       .ann-item li + li { margin-top: 2px; }
+      .ann-item.ann-pinned { margin-bottom: 4px; padding: 14px 14px 12px; border: 1px solid rgba(255, 122, 51, .32); border-radius: 14px; background: linear-gradient(180deg, rgba(255, 122, 51, .09), rgba(255, 122, 51, .02)); }
+      .ann-pin-badge { color: #fff0e0; background: linear-gradient(180deg, #ff8a3d, #ff5a1a); border-color: rgba(255, 190, 140, .55); }
+      .ann-license { margin-top: 12px; padding-top: 10px; border-top: 1px dashed rgba(255, 122, 51, .25); }
+      .ann-license-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 7px; font-size: 12px; font-weight: 700; color: #ffd0a0; }
+      .ann-license-head a { color: #ffbd8a; font-weight: 500; text-decoration: underline dotted rgba(255, 189, 138, .55); text-underline-offset: 2px; }
+      .ann-license-text { margin: 0; max-height: 44vh; overflow: auto; white-space: pre-wrap; word-break: break-word; padding: 11px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .08); background: rgba(0, 0, 0, .24); color: #d8c7b8; font: 12.5px/1.7 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; scrollbar-width: thin; }
       @media (max-width: 760px) {
         .ann-top-btn { padding: 7px 9px; font-size: 13px; }
         .ann-modal-card { padding: 22px 16px 14px; }
@@ -108,16 +129,46 @@
     const modal = $("annModal");
     const list = $("annList");
     if (!modal || !list) return;
-    list.innerHTML = UPDATES.map((u) => `
-      <article class="ann-item">
+    list.innerHTML = ALL.map((u) => `
+      <article class="ann-item${u.pinned ? " ann-pinned" : ""}">
         <div class="ann-item-head">
+          ${u.pinned ? '<span class="ann-ver ann-pin-badge">置顶</span>' : ""}
           <span class="ann-ver">v${esc(u.version)}</span>
           <span class="ann-date">${esc(u.date)}</span>
         </div>
         <h3>${esc(u.title)}</h3>
         <ul>${u.items.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
+        ${u.license ? `
+          <div class="ann-license">
+            <div class="ann-license-head">
+              <span>协议全文</span>
+              <a href="LICENSE" target="_blank" rel="noopener">在新页面打开</a>
+            </div>
+            <pre class="ann-license-text" id="annLicenseText">打开公告后加载协议全文…</pre>
+          </div>` : ""}
       </article>
     `).join("");
+  }
+
+  let licenseLoading = null;
+  function loadLicense() {
+    const pre = $("annLicenseText");
+    if (!pre || pre.dataset.loaded === "1" || licenseLoading) return;
+    licenseLoading = fetch("LICENSE?v=2.2", { cache: "no-store" })
+      .then((res) => {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.text();
+      })
+      .then((text) => {
+        const t = String(text || "").trim();
+        if (!t) throw new Error("empty");
+        pre.textContent = t;
+        pre.dataset.loaded = "1";
+      })
+      .catch(() => {
+        pre.textContent = "协议全文加载失败，请点上方「在新页面打开」查看。";
+      })
+      .finally(() => { licenseLoading = null; });
   }
 
   function openModal() {
@@ -125,6 +176,7 @@
     if (!modal) return;
     markRead();
     modal.hidden = false;
+    loadLicense();
     const closeBtn = modal.querySelector(".modal-close");
     if (closeBtn) closeBtn.focus();
   }
@@ -173,8 +225,9 @@
         '<span class="ann-strip-text"></span>' +
         '<button type="button" class="link-btn ann-strip-more" id="annMoreBtn">查看全部</button>' +
         '<button type="button" class="ann-strip-close" id="annCloseBtn" aria-label="关闭公告">×</button>';
+      strip.querySelector(".ann-strip-badge").textContent = "置顶公告";
       strip.querySelector(".ann-strip-text").innerHTML =
-        `<b>${esc(UPDATES[0].title)}：</b>${esc(UPDATES[0].items[0])}`;
+        `<b>${esc(PINNED.title)}：</b>${esc(PINNED.items[0])}`;
       main.insertBefore(strip, toolbar);
       strip.hidden = read(DISMISS_KEY) === LATEST;
       $("annMoreBtn").addEventListener("click", openModal);
@@ -191,7 +244,7 @@
         '<div class="modal-card ann-modal-card" role="dialog" aria-modal="true" aria-labelledby="annTitle">' +
         '<button type="button" class="modal-close" data-ann-close="1" aria-label="关闭">×</button>' +
         '<h2 id="annTitle">更新公告</h2>' +
-        '<p class="ann-intro">这里记录烤全羊资源站的功能更新，最新内容排在最上面。</p>' +
+        '<p class="ann-intro">置顶为最新版许可协议，下面记录烤全羊资源站的功能更新。</p>' +
         '<div id="annList"></div>' +
         "</div>";
       document.body.appendChild(modal);
@@ -208,7 +261,7 @@
     }
   }
 
-  window.__lambAnnouncements = { list: UPDATES, open: openModal };
+  window.__lambAnnouncements = { list: ALL, open: openModal };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", buildUI);
   else buildUI();
 })();
