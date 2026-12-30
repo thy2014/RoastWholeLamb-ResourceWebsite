@@ -61,13 +61,14 @@
     });
   }
 
-  // 在现有 fetch 链最外层校验邀请码；不合格直接返回失败响应，不会发出注册请求
+  // 在现有 fetch 链最外层校验邀请码；注册成功后再通知公告弹层
   const prevFetch = window.fetch.bind(window);
   window.fetch = async function (input, init) {
+    const url = typeof input === "string" ? input : (input && input.url) || "";
+    const method = String((init && init.method) || "GET").toUpperCase();
+    const isRegister = method === "POST" && /\/api\/register(?:[?#]|$)/.test(url);
     try {
-      const url = typeof input === "string" ? input : (input && input.url) || "";
-      const method = String((init && init.method) || "GET").toUpperCase();
-      if (method === "POST" && /\/api\/register(?:[?#]|$)/.test(url) && init && typeof init.body === "string") {
+      if (isRegister && init && typeof init.body === "string") {
         let payload;
         try {
           payload = JSON.parse(init.body);
@@ -84,7 +85,24 @@
         }
       }
     } catch (_) {}
-    return prevFetch(input, init);
+    const res = await prevFetch(input, init);
+    if (isRegister) {
+      try {
+        if (res && res.ok) {
+          const data = await res.clone().json();
+          if (data && data.ok) {
+            let uname = "";
+            try { uname = JSON.parse((init && init.body) || "{}").username || ""; } catch (_) {}
+            setTimeout(function () {
+              try {
+                window.dispatchEvent(new CustomEvent("lamb:registered", { detail: { user: data.user || uname } }));
+              } catch (_) {}
+            }, 30);
+          }
+        }
+      } catch (_) {}
+    }
+    return res;
   };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watchUI);
