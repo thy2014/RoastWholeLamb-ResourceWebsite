@@ -25,6 +25,7 @@ window.SITE_CONFIG = {
     '<link rel="stylesheet" href="profile.css?v=1" />' +
     '<link rel="stylesheet" href="avatar.css?v=1" />' +
     '<link rel="stylesheet" href="settings.css?v=1" />' +
+    '<link rel="stylesheet" href="threads.css?v=1" />' +
     '<link rel="stylesheet" href="preview.css?v=1" />' +
     '<link rel="stylesheet" href="gallery.css?v=1" />' +
     '<link rel="stylesheet" href="preview-fix.css?v=1" />' +
@@ -35,11 +36,12 @@ window.SITE_CONFIG = {
     '<script src="link.js?v=2"><\/script>' +
     '<script src="profile.js?v=2"><\/script>' +
     '<script src="settings.js?v=2"><\/script>' +
+    '<script src="threads.js?v=1"><\/script>' +
     '<script src="upload-opt.js?v=2"><\/script>' +
     '<script src="preview.js?v=3"><\/script>' +
     '<script src="intro-file.js?v=1"><\/script>' +
     '<script src="invite.js?v=2"><\/script>' +
-    '<script src="fastdl.js?v=1"><\/script>' +
+    '<script src="fastdl.js?v=2"><\/script>' +
     '<script src="announcement.js?v=4"><\/script>'
   );
   var js = document.createElement("script");
