@@ -92,6 +92,12 @@ button, .btn, .icon-btn, .dl-btn, .pick, .card-del, .link-btn {
 }
 
 @media (max-width: 520px) {
+  .topbar-inner { gap: 8px 6px; }
+  .brand { gap: 4px; }
+  .topbar-actions { gap: 4px; }
+  .user-chip { padding: 3px 2px 3px 6px; gap: 4px; }
+  .user-logout { padding: 4px 6px; font-size: 11px; }
+  .topbar-actions .btn-primary { padding: 7px 7px; }
   .brand-text { width: 3em; max-width: 3em; overflow: hidden; }
   .brand-text strong { display: block; font-size: 14px; letter-spacing: 0; white-space: nowrap; overflow: hidden; }
   .ann-btn-label { display: none; }
@@ -103,6 +109,6 @@ button, .btn, .icon-btn, .dl-btn, .pick, .card-del, .link-btn {
     place-items: center;
     font-size: 15px;
   }
-  .topbar-actions .btn-primary { padding: 7px 9px; }
+  .topbar-actions .btn-primary { padding: 7px 7px; }
   .topbar-actions .btn { font-size: 12px; }
 }
