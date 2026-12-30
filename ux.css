@@ -1,0 +1,108 @@
+/* =========================================================
+   手机 / 电脑体验优化（2026-12-30）
+   ========================================================= */
+button, .btn, .icon-btn, .dl-btn, .pick, .card-del, .link-btn {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+:where(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.file-card:focus-within .pick,
+.file-card:focus-within .card-del { opacity: 1; }
+
+/* 触屏设备：不要依赖 hover，扩大点按区域 */
+@media (hover: none), (pointer: coarse) {
+  .file-card:hover { transform: none; box-shadow: none; border-color: var(--line-soft); }
+  .pick {
+    opacity: .9;
+    width: 34px;
+    height: 34px;
+    top: 8px;
+    right: 8px;
+    font-size: 15px;
+  }
+  .card-del {
+    opacity: .9;
+    width: 34px;
+    height: 34px;
+    top: 8px;
+    right: 48px;
+    font-size: 18px;
+  }
+  .pick:hover, .icon-btn:hover, .btn:hover, .card-del:hover { transform: none; }
+  .dl-btn { min-height: 40px; padding: 8px 14px; font-size: 14px; }
+  .icon-btn { width: 40px; height: 40px; font-size: 15px; }
+  .file-icon.previewable::after { opacity: 1; transform: scale(1); }
+  .modal-close {
+    top: 8px;
+    right: 8px;
+    padding: 8px 10px;
+    font-size: 26px;
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+
+/* 手机布局：压紧顶栏、避免 iOS 输入框放大、留出安全区 */
+@media (max-width: 760px) {
+  .topbar { padding-top: env(safe-area-inset-top, 0px); }
+  .topbar-inner {
+    flex-wrap: wrap;
+    gap: 8px 10px;
+    padding: 8px 12px;
+  }
+  .brand { gap: 6px; }
+  .brand-mark { font-size: 22px; }
+  .brand-text strong { font-size: 14px; }
+  .topbar-actions { gap: 6px; margin-left: auto; }
+  .topbar-actions .btn { padding: 7px 10px; font-size: 12.5px; min-height: 36px; }
+  .topbar-actions .icon-btn { width: 36px; height: 36px; }
+  .user-chip { padding: 3px 4px 3px 8px; gap: 5px; font-size: 12.5px; }
+  .user-avatar { width: 22px; height: 22px; font-size: 12px; }
+  .user-logout { padding: 4px 8px; }
+
+  .search { order: 3; flex-basis: 100%; padding: 5px 12px; }
+  .search input { font-size: 16px; }
+
+  .hero-inner { padding: 20px 14px 18px; }
+  .hero h1 { font-size: 22px; line-height: 1.25; margin-bottom: 8px; }
+  .hero p { font-size: 13.5px; line-height: 1.65; }
+  .hero-stats { margin-top: 14px; gap: 18px; }
+  .stat b { font-size: 18px; }
+
+  .main { padding: 14px 12px calc(78px + env(safe-area-inset-bottom, 0px)); }
+  .file-card { padding: 14px; gap: 9px; }
+  .file-card .pick, .file-card .card-del { opacity: .9; }
+  .file-name { font-size: 15px; }
+  .file-actions { gap: 8px; }
+  .dl-btn { min-height: 38px; padding: 7px 13px; font-size: 13.5px; }
+  .card-del { width: 32px; height: 32px; top: 8px; right: 46px; opacity: .9; font-size: 17px; }
+  .pick { width: 32px; height: 32px; top: 8px; right: 8px; opacity: .9; }
+
+  .modal { padding: 12px; }
+  .modal-card { padding: 22px 18px 18px; border-radius: 16px; }
+  .field input { font-size: 16px; padding: 11px 12px; }
+  .sel-bar { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .toast { bottom: calc(78px + env(safe-area-inset-bottom, 0px)); }
+  .footer { padding: 16px 14px calc(22px + env(safe-area-inset-bottom, 0px)); }
+  .ann-strip { padding: 10px; gap: 7px; }
+  .ann-strip-text { font-size: 13px; }
+}
+
+@media (max-width: 520px) {
+  .brand-text { width: 3em; max-width: 3em; overflow: hidden; }
+  .brand-text strong { display: block; font-size: 14px; letter-spacing: 0; white-space: nowrap; overflow: hidden; }
+  .ann-btn-label { display: none; }
+  .ann-top-btn {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    display: inline-grid;
+    place-items: center;
+    font-size: 15px;
+  }
+  .topbar-actions .btn-primary { padding: 7px 9px; }
+  .topbar-actions .btn { font-size: 12px; }
+}

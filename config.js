@@ -28,18 +28,19 @@ window.SITE_CONFIG = {
     '<link rel="stylesheet" href="preview.css?v=1" />' +
     '<link rel="stylesheet" href="gallery.css?v=1" />' +
     '<link rel="stylesheet" href="preview-fix.css?v=1" />' +
-    '<script src="gallery.js?v=2"><\/script>' +
-    '<script src="admin.js?v=1"><\/script>' +
-    '<script src="lock.js?v=8"><\/script>' +
-    '<script src="admin-bypass.js?v=1"><\/script>' +
-    '<script src="link.js?v=2"><\/script>' +
-    '<script src="profile.js?v=2"><\/script>' +
-    '<script src="settings.js?v=2"><\/script>' +
-    '<script src="upload-opt.js?v=2"><\/script>' +
-    '<script src="preview.js?v=3"><\/script>' +
-    '<script src="intro-file.js?v=1"><\/script>' +
-    '<script src="invite.js?v=2"><\/script>' +
-    '<script src="announcement.js?v=3"><\/script>'
+    '<script src="gallery.js?v=2"><\\/script>' +
+    '<script src="admin.js?v=1"><\\/script>' +
+    '<script src="lock.js?v=8"><\\/script>' +
+    '<script src="admin-bypass.js?v=1"><\\/script>' +
+    '<script src="link.js?v=2"><\\/script>' +
+    '<script src="profile.js?v=2"><\\/script>' +
+    '<script src="settings.js?v=2"><\\/script>' +
+    '<script src="upload-opt.js?v=2"><\\/script>' +
+    '<script src="preview.js?v=3"><\\/script>' +
+    '<script src="intro-file.js?v=1"><\\/script>' +
+    '<script src="invite.js?v=2"><\\/script>' +
+    '<script src="fastdl.js?v=1"><\\/script>' +
+    '<script src="announcement.js?v=4"><\\/script>'
   );
   var js = document.createElement("script");
   js.src = "pick.js?v=3";
