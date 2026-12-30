@@ -34,12 +34,12 @@ window.SITE_CONFIG = {
     '<script src="admin-bypass.js?v=1"><\/script>' +
     '<script src="link.js?v=2"><\/script>' +
     '<script src="profile.js?v=2"><\/script>' +
-    '<script src="settings.js?v=1"><\/script>' +
+    '<script src="settings.js?v=2"><\/script>' +
     '<script src="upload-opt.js?v=2"><\/script>' +
     '<script src="preview.js?v=3"><\/script>' +
     '<script src="intro-file.js?v=1"><\/script>' +
     '<script src="invite.js?v=2"><\/script>' +
-    '<script src="announcement.js?v=2"><\/script>'
+    '<script src="announcement.js?v=3"><\/script>'
   );
   var js = document.createElement("script");
   js.src = "pick.js?v=3";

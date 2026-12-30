@@ -3,11 +3,12 @@
   "use strict";
   const PINNED = {
     pinned: true,
-    version: "2.2",
+    version: "2.3",
     date: "2026-12-30",
-    title: "烤全羊资源站自定义源码许可协议 v2.2（最新版）",
+    title: "烤全羊资源站自定义源码许可协议 v2.3（最新版）",
     items: [
-      "本协议为作者自定义源码许可协议（v2.2，2026-12-29 生效），禁止商用、禁止搬运部署到其他网站，仅可参考学习，不得照搬。",
+      "本协议为作者自定义源码许可协议（v2.3，2026-12-30 生效），禁止商用、禁止搬运部署到其他网站，仅可参考学习，不得照搬。",
+      "3.12：经作者明确提醒不得使用，且相关账号及 IP 已被封禁后，仍通过技术或非技术手段上传、注册、盗用账号、转载、使用的，应支付违约金（罚款）人民币 50 元以上 1000 元以下；拒不支付的，作者有权向公安机关报案或通过其他合法渠道维权。",
       "未经授权不得获取、泄露或利用项目私有部分；作品为 AI 制作，署名 thy2014，特定受限主体不得使用。",
       "作者有权基于合理理由拒绝或撤销特定个人或实体的使用许可，收到通知后应立即停止使用并删除全部副本。",
       "完整条款见下方协议全文；访问或使用本项目即视为已阅读并同意全部条款。",
@@ -70,6 +71,9 @@
   const DISMISS_KEY = "lamb_notice_dismissed_v1";
   const ALL = [PINNED, ...UPDATES];
   const LATEST = `${PINNED.version}|${UPDATES[0].version}`;
+  const LICENSE_FILE = "【最新版】烤全羊资源站许可协议.md";
+  const AGREE_VERSION = PINNED.version;
+  const AGREE_ACK_KEY = "lamb_agreement_ack_v1";
   const $ = (id) => document.getElementById(id);
   const read = (key) => {
     try { return String(localStorage.getItem(key) || ""); } catch (_) { return ""; }
@@ -110,7 +114,16 @@
       .ann-license { margin-top: 12px; padding-top: 10px; border-top: 1px dashed rgba(255, 122, 51, .25); }
       .ann-license-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 7px; font-size: 12px; font-weight: 700; color: #ffd0a0; }
       .ann-license-head a { color: #ffbd8a; font-weight: 500; text-decoration: underline dotted rgba(255, 189, 138, .55); text-underline-offset: 2px; }
-      .ann-license-text { margin: 0; max-height: 44vh; overflow: auto; white-space: pre-wrap; word-break: break-word; padding: 11px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .08); background: rgba(0, 0, 0, .24); color: #d8c7b8; font: 12.5px/1.7 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; scrollbar-width: thin; }
+      .ann-license-text { margin: 0; white-space: pre-wrap; word-break: break-word; padding: 11px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .08); background: rgba(0, 0, 0, .24); color: #d8c7b8; font: 12.5px/1.7 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      .ann-confirm { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; padding: 16px; border-radius: 20px; background: rgba(10, 7, 5, .88); backdrop-filter: blur(4px); }
+      .ann-confirm[hidden] { display: none !important; }
+      .ann-confirm-inner { width: 100%; max-width: 420px; padding: 16px; border-radius: 14px; border: 1px solid rgba(255, 122, 51, .38); background: linear-gradient(180deg, #2a1d14, #1a120d); color: #f6eadf; box-shadow: 0 18px 46px rgba(0, 0, 0, .55); }
+      .ann-confirm-inner strong { display: block; margin-bottom: 7px; font-size: 15px; color: #ffe2c9; }
+      .ann-confirm-inner p { margin: 0 0 10px; font-size: 13px; line-height: 1.7; color: #d2beac; }
+      .ann-confirm-check { display: flex; align-items: flex-start; gap: 8px; padding: 9px 10px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .09); background: rgba(255, 255, 255, .04); font-size: 12.5px; line-height: 1.5; color: #e9d8c8; cursor: pointer; }
+      .ann-confirm-check input { margin-top: 3px; accent-color: #ff7a33; }
+      .ann-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+      .ann-confirm-actions button { min-width: 96px; }
       @media (max-width: 760px) {
         .ann-top-btn { padding: 7px 9px; font-size: 13px; }
         .ann-modal-card { padding: 22px 16px 14px; }
@@ -142,9 +155,9 @@
           <div class="ann-license">
             <div class="ann-license-head">
               <span>协议全文</span>
-              <a href="LICENSE" target="_blank" rel="noopener">在新页面打开</a>
+              <a href="${esc(LICENSE_FILE)}" target="_blank" rel="noopener">在新页面打开</a>
             </div>
-            <pre class="ann-license-text" id="annLicenseText">打开公告后加载协议全文…</pre>
+            <pre class="ann-license-text" id="annLicenseText">正在加载协议全文…</pre>
           </div>` : ""}
       </article>
     `).join("");
@@ -154,7 +167,7 @@
   function loadLicense() {
     const pre = $("annLicenseText");
     if (!pre || pre.dataset.loaded === "1" || licenseLoading) return;
-    licenseLoading = fetch("LICENSE?v=2.2", { cache: "no-store" })
+    licenseLoading = fetch(encodeURIComponent(LICENSE_FILE) + "?v=" + encodeURIComponent(AGREE_VERSION), { cache: "no-store" })
       .then((res) => {
         if (!res.ok) throw new Error("HTTP " + res.status);
         return res.text();
@@ -171,10 +184,68 @@
       .finally(() => { licenseLoading = null; });
   }
 
+  function ensureConfirmUI() {
+    const card = document.querySelector("#annModal .ann-modal-card");
+    if (!card) return null;
+    let box = $("annConfirm");
+    if (box) return box;
+    box = document.createElement("div");
+    box.id = "annConfirm";
+    box.className = "ann-confirm";
+    box.hidden = true;
+    box.innerHTML =
+      '<div class="ann-confirm-inner">' +
+        '<strong>关闭前请确认</strong>' +
+        '<p>请确认你已经知道并完整看过《烤全羊资源站自定义源码许可协议》的全部内容。</p>' +
+        '<label class="ann-confirm-check"><input type="checkbox" id="annConfirmCheck" /><span>我已经知道并看过协议全文</span></label>' +
+        '<div class="ann-confirm-actions">' +
+          '<button type="button" class="btn btn-ghost" id="annConfirmCancel">继续查看</button>' +
+          '<button type="button" class="btn btn-primary" id="annConfirmOk" disabled>确认并关闭</button>' +
+        '</div>' +
+      '</div>';
+    card.appendChild(box);
+    box.querySelector("#annConfirmCheck").addEventListener("change", function (e) {
+      const ok = $("annConfirmOk");
+      if (ok) ok.disabled = !e.target.checked;
+    });
+    box.querySelector("#annConfirmCancel").addEventListener("click", hideCloseConfirm);
+    box.querySelector("#annConfirmOk").addEventListener("click", function () {
+      const chk = $("annConfirmCheck");
+      if (!chk || !chk.checked) return;
+      write(AGREE_ACK_KEY, AGREE_VERSION);
+      hideCloseConfirm();
+      forceCloseModal();
+    });
+    return box;
+  }
+
+  function showCloseConfirm() {
+    const box = ensureConfirmUI();
+    if (!box) { forceCloseModal(); return; }
+    const chk = $("annConfirmCheck");
+    const ok = $("annConfirmOk");
+    if (chk) chk.checked = false;
+    if (ok) ok.disabled = true;
+    box.hidden = false;
+    if (chk) setTimeout(function () { try { chk.focus(); } catch (_) {} }, 30);
+  }
+
+  function hideCloseConfirm() {
+    const box = $("annConfirm");
+    if (box) box.hidden = true;
+  }
+
+  function forceCloseModal() {
+    const modal = $("annModal");
+    if (modal) modal.hidden = true;
+    hideCloseConfirm();
+  }
+
   function openModal() {
     const modal = $("annModal");
     if (!modal) return;
     markRead();
+    hideCloseConfirm();
     modal.hidden = false;
     loadLicense();
     const closeBtn = modal.querySelector(".modal-close");
@@ -183,8 +254,58 @@
 
   function closeModal() {
     const modal = $("annModal");
-    if (modal) modal.hidden = true;
-    hideStrip();
+    if (!modal || modal.hidden) return;
+    showCloseConfirm();
+  }
+
+  function autoPopupEnabled() {
+    try {
+      if (window.__lambSettings && typeof window.__lambSettings.get === "function") {
+        const s = window.__lambSettings.get();
+        if (s && typeof s.agreementPopup === "boolean") return s.agreementPopup;
+      }
+      const raw = localStorage.getItem("lamb_ui_settings_v1");
+      if (raw) {
+        const data = JSON.parse(raw);
+        if (data && typeof data.agreementPopup === "boolean") return data.agreementPopup;
+      }
+    } catch (_) {}
+    return true;
+  }
+
+  function isRegisterMode() {
+    const auth = $("authModal");
+    const title = $("authTitle");
+    return Boolean(auth && !auth.hidden && title && String(title.textContent || "").trim() === "注册");
+  }
+
+  let autoOpened = false;
+  function maybeAutoOpen() {
+    if (autoOpened) return;
+    autoOpened = true;
+    if (!autoPopupEnabled()) return;
+    setTimeout(function () {
+      if (!autoPopupEnabled()) return;
+      const modal = $("annModal");
+      if (!modal || !modal.hidden) return;
+      openModal();
+    }, 450);
+  }
+
+  function watchRegistration() {
+    const auth = $("authModal");
+    const title = $("authTitle");
+    if (!auth || !title || title.dataset.annWatched === "1") return;
+    title.dataset.annWatched = "1";
+    const check = function () {
+      if (!isRegisterMode()) return;
+      if (!autoPopupEnabled()) return;
+      const modal = $("annModal");
+      if (!modal || !modal.hidden) return;
+      openModal();
+    };
+    new MutationObserver(check).observe(title, { childList: true, characterData: true, subtree: true });
+    new MutationObserver(function () { setTimeout(check, 40); }).observe(auth, { attributes: true, attributeFilter: ["hidden"] });
   }
 
   function hideStrip() {
@@ -255,10 +376,15 @@
       document.addEventListener("keydown", (e) => {
         if (e.key === "Escape" && !modal.hidden) {
           e.stopPropagation();
+          const box = $("annConfirm");
+          if (box && !box.hidden) { hideCloseConfirm(); return; }
           closeModal();
         }
       }, true);
     }
+    loadLicense();
+    watchRegistration();
+    maybeAutoOpen();
   }
 
   window.__lambAnnouncements = { list: ALL, open: openModal };
