@@ -1,10 +1,10 @@
-
 /**
  * Netlify 入口（Functions v2，Request → Response 原生形态）。
  * 2026-12-24：在 core 路由外增加账号生命周期（最近登录、长期未登录自动注销、注销后文件保留上传者改为已注销）。
  * 通过 netlify.toml 里的 config.path 挂在 /api/* 上，内部复用 shared/core.js。
  */
 import { route } from "../../shared/core.js";
+import { handleRename } from "../../shared/rename.js";
 import {
   maybePurgeInactive,
   recordLastLogin,
@@ -47,6 +47,10 @@ export default async (request) => {
       if (invite !== INVITE_CODE) {
         return jsonResponse({ ok: false, error: "邀请码不正确" }, 403, env);
       }
+    }
+
+    if (method === "POST" && path === "/api/rename") {
+      return await handleRename(request, env);
     }
 
     const res = await route(request, env);
