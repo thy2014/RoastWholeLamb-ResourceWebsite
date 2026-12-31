@@ -1,0 +1,35 @@
+/* 设置 → 账号：重命名账号用户名 */
+.ui-account-box {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .03);
+}
+.ui-account-current { font-size: 13px; color: var(--muted); }
+.ui-account-current b { color: var(--text); font-weight: 600; }
+.ui-account-form { display: flex; align-items: center; gap: 8px; }
+.ui-account-form[hidden] { display: none !important; }
+.ui-rename-input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 14px;
+}
+.ui-rename-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ui-rename-input:disabled { opacity: .6; }
+.ui-rename-btn { flex: none; padding: 9px 14px; }
+.ui-rename-btn:disabled { opacity: .55; cursor: not-allowed; }
+.ui-account-hint { font-size: 12px; line-height: 1.55; color: var(--muted); }
+.ui-account-hint.err { color: #ff7a6b; }
+@media (max-width: 760px) {
+  .ui-account-form { flex-wrap: wrap; }
+  .ui-rename-input { flex-basis: 100%; font-size: 16px; }
+  .ui-rename-btn { width: 100%; }
+}
