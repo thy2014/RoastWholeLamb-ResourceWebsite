@@ -30,6 +30,7 @@ window.SITE_CONFIG = {
     '<link rel="stylesheet" href="account.css?v=2" />' +
     '<link rel="stylesheet" href="threads.css?v=1" />' +
     '<link rel="stylesheet" href="newyear.css?v=1" />' +
+    '<link rel="stylesheet" href="i18n.css?v=1" />' +
     '<link rel="stylesheet" href="preview.css?v=1" />' +
     '<link rel="stylesheet" href="gallery.css?v=1" />' +
     '<link rel="stylesheet" href="preview-fix.css?v=1" />' +
@@ -41,13 +42,17 @@ window.SITE_CONFIG = {
     '<script src="profile.js?v=2"><\/script>' +
     '<script src="settings.js?v=2"><\/script>' +
     '<script src="threads.js?v=1"><\/script>' +
-    '<script src="upload-opt.js?v=2"><\/script>' +
+    '<script src="upload-opt.js?v=3"><\/script>' +
     '<script src="preview.js?v=3"><\/script>' +
     '<script src="intro-file.js?v=1"><\/script>' +
     '<script src="invite.js?v=2"><\/script>' +
     '<script src="fastdl.js?v=2"><\/script>' +
     '<script src="announcement.js?v=4"><\/script>' +
     '<script src="newyear.js?v=1"><\/script>' +
+    '<script src="i18n-data-1.js?v=1"><\/script>' +
+    '<script src="i18n-data-2.js?v=1"><\/script>' +
+    '<script src="i18n-data-3.js?v=1"><\/script>' +
+    '<script src="i18n.js?v=1"><\/script>' +
     '<script src="account.js?v=1"><\/script>'
   );
   var js = document.createElement("script");

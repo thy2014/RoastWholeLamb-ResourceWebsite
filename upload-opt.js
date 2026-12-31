@@ -50,7 +50,11 @@
     const el = document.getElementById("uploadSub");
     if (!el) return;
     const want = `单文件最大 ${CFG.maxFileMB || 20} MB · 4 MB 以下与图片直传 · 其他自动压缩与分片`;
-    if (el.textContent !== want) el.textContent = want;
+    if (el.textContent !== want) {
+      // 开启非中文界面时，文案由 i18n 模块负责翻译，这里不要反复写回中文造成循环
+      if (window.LambI18n && window.LambI18n.getLanguage && window.LambI18n.getLanguage() !== "zh-CN") return;
+      el.textContent = want;
+    }
   }
 
   function init() {
