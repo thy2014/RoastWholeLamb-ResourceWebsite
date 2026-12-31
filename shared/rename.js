@@ -105,15 +105,15 @@ async function hmacSign(secret, text) {
   return b64urlEncode(new Uint8Array(sig));
 }
 
-async function makeToken(env, username) {
+async function makeToken(env, username, tokenVersion) {
   const payload = b64urlEncode(
-    new TextEncoder().encode(JSON.stringify({ u: username, exp: Date.now() + TOKEN_TTL })),
+    new TextEncoder().encode(JSON.stringify({ u: username, exp: Date.now() + TOKEN_TTL, tv: Number(tokenVersion) || 0 })),
   );
   const sig = await hmacSign(secretOf(env), payload);
   return payload + "." + sig;
 }
 
-async function verifyToken(env, token) {
+async function verifyTokenData(env, token) {
   if (!token || token.indexOf(".") < 0) return null;
   const parts = token.split(".");
   if (parts.length !== 2) return null;
@@ -122,7 +122,7 @@ async function verifyToken(env, token) {
   try {
     const data = JSON.parse(new TextDecoder().decode(b64urlDecode(parts[0])));
     if (!data || !data.u || !data.exp || data.exp < Date.now()) return null;
-    return String(data.u);
+    return { username: String(data.u), tv: Number(data.tv) || 0 };
   } catch {
     return null;
   }
@@ -206,13 +206,17 @@ export async function handleRename(request, env) {
   try {
     const auth = String(request.headers.get("Authorization") || "");
     const token = auth.replace(/^Bearer\s+/i, "").trim();
-    const oldUsername = await verifyToken(env, token);
-    if (!oldUsername) return fail("请先登录", 401, env);
+    const tokenData = await verifyTokenData(env, token);
+    if (!tokenData) return fail("请先登录", 401, env);
+    const oldUsername = tokenData.username;
 
     const { data: accData } = await readJson(env, ACCOUNTS_PATH, { users: {} });
     const current = accData.users && accData.users[oldUsername];
     if (!current) return fail("账号不存在或已注销，请重新注册", 401, env);
     if (current.banned) return fail("账号已被封禁，无法继续操作", 403, env);
+    if (tokenData.tv !== (Number(current.tokenVersion) || 0)) {
+      return fail("登录已失效，请重新登录", 401, env);
+    }
 
     const body = await request.json().catch(() => ({}));
     const newUsername = String((body && body.newUsername) || "").trim();
@@ -323,7 +327,7 @@ export async function handleRename(request, env) {
     return json(
       {
         ok: true,
-        token: await makeToken(env, newUsername),
+        token: await makeToken(env, newUsername, Number(current.tokenVersion) || 0),
         user: newUsername,
         admin: false,
         renamedFrom: oldUsername,

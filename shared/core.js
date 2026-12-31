@@ -1,3 +1,5 @@
+import { checkEmailForVerification, normalizeEmail } from "./email-policy.js";
+
 /**
  * 烤全羊资源站 · 后端逻辑（Cloudflare Worker 与 Vercel Edge 共用一份）
  *
@@ -28,6 +30,15 @@ const ADMIN_USERNAME = "thy2014";
 // 大文件分片上传：每片原始大小 3MB，base64 后约 4MB，留在 Netlify 6MB 请求体限制以内
 const CHUNK_BYTES = 3 * 1024 * 1024;
 const MAX_PARTS = 16;
+// 邮箱验证码：10 分钟有效、60 秒冷却、单邮箱每日最多 8 次、单 IP 每小时最多 20 次、全站每日 400 次
+const EMAIL_CODES_PATH = "data/email-codes.json";
+const EMAIL_CODE_TTL = 10 * 60 * 1000;
+const EMAIL_RESEND_COOLDOWN = 60 * 1000;
+const EMAIL_CODE_MAX_ATTEMPTS = 5;
+const EMAIL_PER_EMAIL_DAY = 8;
+const EMAIL_PER_IP_HOUR = 20;
+const EMAIL_DAILY_LIMIT = 400;
+const INVITE_CODE = "67679178";
 
 /* ---------------- 响应与 CORS ---------------- */
 
@@ -136,15 +147,16 @@ async function hmacSign(secret, text) {
   return b64urlEncode(new Uint8Array(sig));
 }
 
-async function makeToken(env, username) {
+async function makeToken(env, username, tokenVersion) {
+  const tv = Number(tokenVersion) || 0;
   const payload = b64urlEncode(
-    new TextEncoder().encode(JSON.stringify({ u: username, exp: Date.now() + TOKEN_TTL })),
+    new TextEncoder().encode(JSON.stringify({ u: username, exp: Date.now() + TOKEN_TTL, tv })),
   );
   const sig = await hmacSign(secretOf(env), payload);
   return payload + "." + sig;
 }
 
-async function verifyToken(env, token) {
+async function verifyTokenData(env, token) {
   if (!token || token.indexOf(".") < 0) return null;
   const parts = token.split(".");
   if (parts.length !== 2) return null;
@@ -153,10 +165,15 @@ async function verifyToken(env, token) {
   try {
     const data = JSON.parse(new TextDecoder().decode(b64urlDecode(parts[0])));
     if (!data || !data.u || !data.exp || data.exp < Date.now()) return null;
-    return String(data.u);
+    return { username: String(data.u), tv: Number(data.tv) || 0 };
   } catch {
     return null;
   }
+}
+
+async function verifyToken(env, token) {
+  const data = await verifyTokenData(env, token);
+  return data ? data.username : null;
 }
 
 function isAdmin(env, username) {
@@ -373,9 +390,252 @@ async function removeIntro(env, id, name) {
 
 /* ---------------- 接口实现 ---------------- */
 
+/* ---------------- 邮箱验证码 ---------------- */
+
+function emailRecordKey(purpose, email) {
+  return purpose + ":" + email;
+}
+
+function shanghaiDateKey(ts) {
+  return new Date(Number(ts) + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+async function emailCodeHash(env, purpose, email, code) {
+  return hmacSign(secretOf(env), ["email-code", purpose, email, code].join("|"));
+}
+
+function randomSixDigitCode() {
+  const buf = new Uint32Array(1);
+  const limit = Math.floor(0x100000000 / 1000000) * 1000000;
+  do {
+    crypto.getRandomValues(buf);
+  } while (buf[0] >= limit);
+  return String(buf[0] % 1000000).padStart(6, "0");
+}
+
+async function deliverVerificationMail(env, payload) {
+  const sender = env && typeof env.__lambSendMail === "function" ? env.__lambSendMail : null;
+  if (!sender) {
+    const err = new Error("邮件发送服务未配置");
+    err.code = "MAIL_NOT_CONFIGURED";
+    throw err;
+  }
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await sender(payload);
+      return;
+    } catch (err) {
+      lastErr = err;
+      if (attempt === 0) await new Promise((r) => setTimeout(r, 350));
+    }
+  }
+  throw lastErr || new Error("邮件发送失败");
+}
+
+async function handleSendEmailCode(env, body, ip) {
+  const purposeRaw = String((body && body.purpose) || "register").trim().toLowerCase();
+  const purpose = purposeRaw === "register" || purposeRaw === "reset" ? purposeRaw : "";
+  if (!purpose) {
+    return json({ ok: false, code: "INVALID_PURPOSE", error: "验证码用途不正确" }, 400, env);
+  }
+  const emailCheck = checkEmailForVerification(body && body.email);
+  if (!emailCheck.ok) {
+    return json({ ok: false, code: emailCheck.code, error: emailCheck.error }, 400, env);
+  }
+  const email = emailCheck.email;
+  const username = String((body && body.username) || "").trim();
+  const now = Date.now();
+
+  if (purpose === "register") {
+    if (!/^[\w\u4e00-\u9fa5.-]{2,20}$/.test(username)) {
+      return fail("用户名 2-20 位，只能用中英文、数字、下划线、点、短横线", 400, env);
+    }
+    if (isAdmin(env, username)) {
+      return fail("这个用户名为管理员保留，不能注册", 409, env);
+    }
+    const { data } = await readJson(env, ACCOUNTS_PATH, { users: {} });
+    if (data.users && data.users[username]) {
+      return fail("这个用户名已经有人用了", 409, env);
+    }
+  } else {
+    if (!username) return fail("请输入用户名", 400, env);
+    const { data } = await readJson(env, ACCOUNTS_PATH, { users: {} });
+    const rec = data.users && data.users[username];
+    if (!rec) return json({ ok: false, code: "USER_EMAIL_MISMATCH", error: "用户名或邮箱不匹配" }, 400, env);
+    if (rec.banned) return fail("账号已被封禁，无法找回密码", 403, env);
+    if (!rec.email) return fail("该账号尚未绑定邮箱，暂不支持找回密码", 400, env);
+    if (normalizeEmail(rec.email) !== email) {
+      return json({ ok: false, code: "USER_EMAIL_MISMATCH", error: "用户名或邮箱不匹配" }, 400, env);
+    }
+  }
+
+  // 频率限制：同一邮箱 60 秒冷却、每日次数、同一 IP 每小时次数、全站每日上限
+  const { data: codeData } = await readJson(env, EMAIL_CODES_PATH, { records: {}, sends: [] });
+  const records = (codeData && codeData.records) || {};
+  const key = emailRecordKey(purpose, email);
+  const existing = records[key];
+  if (existing && existing.sentAt && now - Number(existing.sentAt) < EMAIL_RESEND_COOLDOWN) {
+    const wait = Math.ceil((EMAIL_RESEND_COOLDOWN - (now - Number(existing.sentAt))) / 1000);
+    return json(
+      { ok: false, code: "CODE_COOLDOWN", error: `发送太频繁，请 ${wait} 秒后再试`, retryAfter: wait },
+      429,
+      env,
+    );
+  }
+  const allSends = Array.isArray(codeData && codeData.sends) ? codeData.sends : [];
+  const sends = allSends.filter((s) => s && now - Number(s.t || 0) < 24 * 60 * 60 * 1000);
+  const emailCount = sends.filter((s) => s.email === email).length;
+  if (emailCount >= EMAIL_PER_EMAIL_DAY) {
+    return json(
+      { ok: false, code: "EMAIL_SEND_LIMIT", error: "这个邮箱今天发送验证码的次数太多了，请明天再试" },
+      429,
+      env,
+    );
+  }
+  const ipKey = String(ip || "").slice(0, 64);
+  if (ipKey) {
+    const ipCount = sends.filter((s) => s.ip === ipKey && now - Number(s.t || 0) < 60 * 60 * 1000).length;
+    if (ipCount >= EMAIL_PER_IP_HOUR) {
+      return json({ ok: false, code: "IP_SEND_LIMIT", error: "当前网络发送验证码太频繁，请稍后再试" }, 429, env);
+    }
+  }
+  const today = shanghaiDateKey(now);
+  const dayCount = sends.filter((s) => shanghaiDateKey(s.t) === today).length;
+  if (dayCount >= EMAIL_DAILY_LIMIT) {
+    return json(
+      { ok: false, code: "MAIL_DAILY_LIMIT", error: "今日验证码发送量已达上限，请明天再试" },
+      503,
+      env,
+    );
+  }
+
+  const code = randomSixDigitCode();
+  const codeHash = await emailCodeHash(env, purpose, email, code);
+  const label = purpose === "reset" ? "找回密码" : "注册验证邮箱";
+  const payload = {
+    to: email,
+    subject: "【烤全羊资源站】邮箱验证码",
+    text:
+      `你正在进行${label}，验证码：${code}\n\n` +
+      "验证码 10 分钟内有效，请勿泄露给他人。如果这不是你本人操作，请忽略这封邮件。\n\n—— 烤全羊资源站",
+    code,
+    purpose,
+  };
+
+  let sendOk = false;
+  try {
+    await deliverVerificationMail(env, payload);
+    sendOk = true;
+  } catch (err) {
+    sendOk = false;
+  }
+
+  // 无论成功失败都记录这次发送尝试，防止失败时被反复请求打爆 SMTP
+  try {
+    await mutateJson(
+      env,
+      EMAIL_CODES_PATH,
+      { records: {}, sends: [] },
+      (d) => {
+        d.records = d.records && typeof d.records === "object" ? d.records : {};
+        const kept = (Array.isArray(d.sends) ? d.sends : []).filter(
+          (x) => x && now - Number(x.t || 0) < 24 * 60 * 60 * 1000,
+        );
+        kept.push({ t: now, email, ip: ipKey, purpose, ok: sendOk });
+        if (kept.length > 2000) kept.splice(0, kept.length - 2000);
+        d.sends = kept;
+        if (sendOk) {
+          d.records[key] = {
+            purpose,
+            email,
+            username,
+            codeHash,
+            expiresAt: now + EMAIL_CODE_TTL,
+            sentAt: now,
+            attempts: 0,
+            ip: ipKey,
+          };
+        }
+        return d;
+      },
+      `记录邮箱验证码发送（${purpose}）`,
+    );
+  } catch (err) {
+    if (sendOk) {
+      return json({ ok: false, code: "MAIL_RECORD_FAILED", error: "验证码发送失败，请稍后再试" }, 500, env);
+    }
+  }
+
+  if (!sendOk) {
+    return json(
+      { ok: false, code: "MAIL_SEND_FAILED", error: "验证码发送失败，请稍后再试或换用常用邮箱" },
+      502,
+      env,
+    );
+  }
+  return json(
+    { ok: true, message: "验证码已发送，请查收邮箱（10 分钟内有效）", expiresIn: 600, cooldown: 60 },
+    200,
+    env,
+  );
+}
+
+async function verifyEmailCode(env, { purpose, email, username, code }) {
+  const emailCheck = checkEmailForVerification(email);
+  if (!emailCheck.ok) {
+    return { ok: false, status: 400, code: emailCheck.code, error: emailCheck.error };
+  }
+  const cleanCode = String(code || "").trim();
+  if (!/^\d{6}$/.test(cleanCode)) {
+    return { ok: false, status: 400, code: "CODE_INVALID", error: "请输入 6 位邮箱验证码" };
+  }
+  const normalized = emailCheck.email;
+  const key = emailRecordKey(purpose, normalized);
+  const { data } = await readJson(env, EMAIL_CODES_PATH, { records: {}, sends: [] });
+  const rec = data && data.records && data.records[key];
+  const now = Date.now();
+  if (!rec || Number(rec.expiresAt) <= now) {
+    return { ok: false, status: 400, code: "CODE_EXPIRED", error: "验证码不存在或已过期，请重新发送" };
+  }
+  if (String(rec.username || "") !== String(username || "")) {
+    return { ok: false, status: 400, code: "CODE_INVALID", error: "验证码不正确" };
+  }
+  if ((Number(rec.attempts) || 0) >= EMAIL_CODE_MAX_ATTEMPTS) {
+    return { ok: false, status: 429, code: "CODE_TOO_MANY_ATTEMPTS", error: "验证码错误次数过多，请重新发送" };
+  }
+  const hash = await emailCodeHash(env, purpose, normalized, cleanCode);
+  if (!sameString(hash, rec.codeHash)) {
+    await mutateJson(
+      env,
+      EMAIL_CODES_PATH,
+      { records: {}, sends: [] },
+      (d) => {
+        d.records = d.records && typeof d.records === "object" ? d.records : {};
+        if (d.records[key]) d.records[key].attempts = (Number(d.records[key].attempts) || 0) + 1;
+        return d;
+      },
+      "记录验证码错误次数",
+    );
+    return { ok: false, status: 400, code: "CODE_INVALID", error: "验证码不正确" };
+  }
+  await mutateJson(
+    env,
+    EMAIL_CODES_PATH,
+    { records: {}, sends: [] },
+    (d) => {
+      if (d.records) delete d.records[key];
+      return d;
+    },
+    "核销邮箱验证码",
+  );
+  return { ok: true, email: normalized };
+}
+
 async function handleRegister(env, body, ip) {
   const username = String((body && body.username) || "").trim();
   const password = String((body && body.password) || "");
+  const code = String((body && body.code) || "").trim();
 
   if (!/^[\w\u4e00-\u9fa5.-]{2,20}$/.test(username)) {
     return fail("用户名 2-20 位，只能用中英文、数字、下划线、点、短横线", 400, env);
@@ -386,10 +646,24 @@ async function handleRegister(env, body, ip) {
   if (isAdmin(env, username)) {
     return fail("这个用户名为管理员保留，不能注册", 409, env);
   }
+  const emailCheck = checkEmailForVerification(body && body.email);
+  if (!emailCheck.ok) {
+    return json({ ok: false, code: emailCheck.code, error: emailCheck.error }, 400, env);
+  }
 
   const { data } = await readJson(env, ACCOUNTS_PATH, { users: {} });
   if (data.users && data.users[username]) {
     return fail("这个用户名已经有人用了", 409, env);
+  }
+
+  const verified = await verifyEmailCode(env, {
+    purpose: "register",
+    email: emailCheck.email,
+    username,
+    code,
+  });
+  if (!verified.ok) {
+    return json({ ok: false, code: verified.code, error: verified.error }, verified.status || 400, env);
   }
 
   const salt = randomHex(16);
@@ -405,7 +679,17 @@ async function handleRegister(env, body, ip) {
       (d) => {
         d.users = d.users || {};
         if (d.users[username]) throw new Error("用户名已被占用");
-        d.users[username] = { salt, hash, iter: PBKDF2_ITER, created, ip: registerIp };
+        d.users[username] = {
+          salt,
+          hash,
+          iter: PBKDF2_ITER,
+          created,
+          ip: registerIp,
+          email: emailCheck.email,
+          emailVerified: true,
+          emailVerifiedAt: created,
+          tokenVersion: 0,
+        };
         return d;
       },
       `注册 ${username}`,
@@ -417,10 +701,65 @@ async function handleRegister(env, body, ip) {
   }
 
   return json(
-    { ok: true, token: await makeToken(env, username), user: username, admin: isAdmin(env, username) },
+    { ok: true, token: await makeToken(env, username, 0), user: username, admin: isAdmin(env, username) },
     200,
     env,
   );
+}
+
+async function handlePasswordReset(env, body) {
+  const username = String((body && body.username) || "").trim();
+  const newPassword = String((body && (body.newPassword || body.password)) || "");
+  const code = String((body && body.code) || "").trim();
+  if (!username) return fail("请输入用户名", 400, env);
+  if (newPassword.length < 4 || newPassword.length > 64) return fail("密码要 4-64 位", 400, env);
+  const emailCheck = checkEmailForVerification(body && body.email);
+  if (!emailCheck.ok) {
+    return json({ ok: false, code: emailCheck.code, error: emailCheck.error }, 400, env);
+  }
+  const { data } = await readJson(env, ACCOUNTS_PATH, { users: {} });
+  const rec = data.users && data.users[username];
+  if (!rec) return json({ ok: false, code: "USER_EMAIL_MISMATCH", error: "用户名或邮箱不匹配" }, 400, env);
+  if (rec.banned) return fail("账号已被封禁，无法找回密码", 403, env);
+  if (!rec.email) return fail("该账号尚未绑定邮箱，暂不支持找回密码", 400, env);
+  if (normalizeEmail(rec.email) !== emailCheck.email) {
+    return json({ ok: false, code: "USER_EMAIL_MISMATCH", error: "用户名或邮箱不匹配" }, 400, env);
+  }
+
+  const verified = await verifyEmailCode(env, {
+    purpose: "reset",
+    email: emailCheck.email,
+    username,
+    code,
+  });
+  if (!verified.ok) {
+    return json({ ok: false, code: verified.code, error: verified.error }, verified.status || 400, env);
+  }
+
+  const salt = randomHex(16);
+  const hash = await hashPassword(newPassword, salt);
+  const resetAt = Date.now();
+  await mutateJson(
+    env,
+    ACCOUNTS_PATH,
+    { users: {} },
+    (d) => {
+      d.users = d.users || {};
+      const user = d.users[username];
+      if (!user) throw new Error("账号不存在");
+      user.salt = salt;
+      user.hash = hash;
+      user.iter = PBKDF2_ITER;
+      user.passwordResetAt = resetAt;
+      user.tokenVersion = (Number(user.tokenVersion) || 0) + 1;
+      user.email = emailCheck.email;
+      user.emailVerified = true;
+      return d;
+    },
+    `重置 ${username} 的密码`,
+  );
+
+  return json({ ok: true, message: "密码已重置，请重新登录" }, 200, env);
 }
 
 async function handleLogin(env, body) {
@@ -433,20 +772,29 @@ async function handleLogin(env, body) {
   const hash = await hashPassword(password, rec.salt);
   if (!sameString(hash, rec.hash)) return fail("用户名或密码不对", 401, env);
   return json(
-    { ok: true, token: await makeToken(env, username), user: username, admin: isAdmin(env, username) },
+    {
+      ok: true,
+      token: await makeToken(env, username, Number(rec.tokenVersion) || 0),
+      user: username,
+      admin: isAdmin(env, username),
+    },
     200,
     env,
   );
 }
 
-/** 登录校验 + 账号存在性 + 封禁检查；上传、分片、完成、删除都要过这一层 */
+/** 登录校验 + 账号存在性 + 封禁检查 + 登录凭证版本检查；上传、分片、完成、删除都要过这一层 */
 async function requireActiveUser(env, request) {
-  const username = await verifyToken(env, bearer(request));
-  if (!username) return { error: fail("请先登录", 401, env) };
+  const tokenData = await verifyTokenData(env, bearer(request));
+  if (!tokenData) return { error: fail("请先登录", 401, env) };
+  const username = tokenData.username;
   const { data } = await readJson(env, ACCOUNTS_PATH, { users: {} });
   const rec = data.users && data.users[username];
   if (!rec) return { error: fail("账号不存在或已注销，请重新注册", 401, env) };
   if (rec.banned) return { error: fail("账号已被封禁，无法继续操作", 403, env) };
+  if (tokenData.tv !== (Number(rec.tokenVersion) || 0)) {
+    return { error: fail("登录已失效，请重新登录", 401, env) };
+  }
   return { username };
 }
 
@@ -849,7 +1197,19 @@ export async function route(request, env) {
   }
 
   if (path === "/api/register" && request.method === "POST") {
-    return handleRegister(env, await request.json().catch(() => ({})), clientIp(request));
+    const body = await request.json().catch(() => ({}));
+    if (String((body && body.invite) || "").trim() !== INVITE_CODE) {
+      return json({ ok: false, code: "INVALID_INVITE", error: "邀请码不正确" }, 403, env);
+    }
+    return handleRegister(env, body, clientIp(request));
+  }
+
+  if (path === "/api/email/send-code" && request.method === "POST") {
+    return handleSendEmailCode(env, await request.json().catch(() => ({})), clientIp(request));
+  }
+
+  if (path === "/api/password/reset" && request.method === "POST") {
+    return handlePasswordReset(env, await request.json().catch(() => ({})));
   }
 
   if (path === "/api/login" && request.method === "POST") {

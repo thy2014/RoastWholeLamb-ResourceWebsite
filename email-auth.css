@@ -1,0 +1,55 @@
+/* 邮箱验证码与找回密码入口样式 */
+.email-code-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+.email-code-row input {
+  flex: 1;
+  min-width: 0;
+}
+.email-code-btn {
+  white-space: nowrap;
+  padding: 0 12px;
+  font-size: 13px;
+  flex: none;
+}
+.forgot-link-row {
+  margin: -4px 0 12px;
+  text-align: right;
+}
+.forgot-link-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: #ffb877;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.forgot-link-btn:hover {
+  text-decoration: underline;
+}
+.auth-email-status {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #ffcf9d;
+}
+.auth-email-status.ok {
+  color: #8fe3a8;
+}
+.auth-email-status.err {
+  color: #ff8f7a;
+}
+.forgot-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+}
+.forgot-actions .btn {
+  flex: 1;
+}
+#forgotPanel .modal-switch {
+  margin-top: 12px;
+}

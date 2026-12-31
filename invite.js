@@ -21,8 +21,11 @@
 
   function isRegisterMode() {
     const modal = $("authModal");
+    if (!modal || modal.hidden) return false;
+    // 多语言界面下标题不再是「注册」，优先用邮箱模块维护的视图状态
+    if (window.__lambAuthMode) return window.__lambAuthMode === "register";
     const title = $("authTitle");
-    return Boolean(modal && !modal.hidden && title && String(title.textContent || "").trim() === "注册");
+    return Boolean(title && String(title.textContent || "").trim() === "注册");
   }
 
   function syncField() {
