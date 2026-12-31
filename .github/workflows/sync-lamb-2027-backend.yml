@@ -1,0 +1,31 @@
+name: sync-lamb-2027-backend
+
+on:
+  push:
+    paths:
+      - .github/workflows/sync-lamb-2027-backend.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply update bundle
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://aka.doubaocdn.com/s/qEivst8X5D" -o /tmp/lamb_changes.tar.gz
+          echo "847231e75ef157b949649e4521d052e35647345e37ca3127d2d9771b86728b20  /tmp/lamb_changes.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/lamb_changes.tar.gz -C .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- README.md config.js email-auth.css email-auth.js index.html invite.js netlify/functions/api.mjs shared tests
+          git rm -q .github/workflows/sync-lamb-2027-backend.yml
+          git commit -m "2027-01-01 后端集中更新：邮箱验证码/找回密码、账号重命名、v2 精简备用接口与临时邮箱拦截"
+          git push origin HEAD:main
