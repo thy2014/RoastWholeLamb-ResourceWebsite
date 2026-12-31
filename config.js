@@ -7,6 +7,8 @@ window.SITE_CONFIG = {
   apiBase: "https://roastwholelamb-resourcewebsite.netlify.app",
   introEnabled: true,
   maxFileMB: 20,
+  // 跨年同时在线人数：后端 /api/v2/newyear/presence 开放后再改为 true
+  newYearOnlineEnabled: false,
   repo: {
     owner: "thy2014",
     name: "RoastWholeLamb-ResourceWebsite",
@@ -27,6 +29,7 @@ window.SITE_CONFIG = {
     '<link rel="stylesheet" href="settings.css?v=1" />' +
     '<link rel="stylesheet" href="account.css?v=2" />' +
     '<link rel="stylesheet" href="threads.css?v=1" />' +
+    '<link rel="stylesheet" href="newyear.css?v=1" />' +
     '<link rel="stylesheet" href="preview.css?v=1" />' +
     '<link rel="stylesheet" href="gallery.css?v=1" />' +
     '<link rel="stylesheet" href="preview-fix.css?v=1" />' +
@@ -44,6 +47,7 @@ window.SITE_CONFIG = {
     '<script src="invite.js?v=2"><\/script>' +
     '<script src="fastdl.js?v=2"><\/script>' +
     '<script src="announcement.js?v=4"><\/script>' +
+    '<script src="newyear.js?v=1"><\/script>' +
     '<script src="account.js?v=1"><\/script>'
   );
   var js = document.createElement("script");
