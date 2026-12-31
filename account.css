@@ -33,3 +33,50 @@
   .ui-rename-input { flex-basis: 100%; font-size: 16px; }
   .ui-rename-btn { width: 100%; }
 }
+
+/* 关闭「自动弹出许可协议」时的已读确认弹层 */
+.ann-disable-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 650;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(8, 6, 4, .8);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.ann-disable-overlay[hidden] { display: none !important; }
+.ann-disable-card {
+  width: 100%;
+  max-width: 420px;
+  padding: 18px;
+  border-radius: 16px;
+  border: 1px solid rgba(var(--accent-rgb), .45);
+  background: linear-gradient(180deg, rgba(var(--accent-rgb), .12), var(--surface));
+  color: var(--text);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, .65);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ann-disable-card strong { font-size: 15px; }
+.ann-disable-card p { margin: 0; font-size: 12.5px; line-height: 1.65; color: var(--muted); }
+.ann-disable-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+  cursor: pointer;
+}
+.ann-disable-check input { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; flex: none; }
+.ann-disable-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.ann-disable-actions .btn { padding: 8px 14px; font-size: 13px; }
+.ann-disable-actions .btn:disabled { opacity: .5; cursor: not-allowed; }
+@media (max-width: 760px) {
+  .ann-disable-actions { flex-wrap: wrap; }
+  .ann-disable-actions .btn { flex: 1; min-width: 120px; }
+}
